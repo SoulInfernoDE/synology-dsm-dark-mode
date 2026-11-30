@@ -19,6 +19,7 @@ DARK_SURFACE_LUM = 0.5     # opaque images darker than this are dark already
 BG_THRESHOLD = 0.96        # glyphs: only near-white pixels act as surface (fills)
 SURFACE_THRESHOLD = 0.6    # opaque background images: light greys are surface
 SURFACE_COVERAGE = 0.6     # share of opaque pixels for a background image
+MAX_PIXELS = 4096 * 4096   # larger images are left alone
 
 
 class Unsupported(Exception):
@@ -38,6 +39,15 @@ def _chunks(data):
         length, kind = struct.unpack(">I4s", data[i:i + 8])
         yield kind, data[i + 8:i + 8 + length]
         i += 12 + length
+
+
+def _inflate(chunks, limit):
+    """Decompress at most limit bytes: a small file can unpack to gigabytes."""
+    d = zlib.decompressobj()
+    raw = d.decompress(b"".join(chunks), limit)
+    if d.unconsumed_tail:
+        raise Unsupported("image data too large")
+    return raw
 
 
 def _unfilter(raw, width, height, bpp):
@@ -119,6 +129,8 @@ def decode_png(data):
     if not ihdr:
         raise Unsupported("no header")
     width, height, depth, ctype, _comp, _filt, interlace = ihdr
+    if width * height > MAX_PIXELS:
+        raise Unsupported("image too large")
     if ctype == 3:
         if not plte:
             raise Unsupported("no palette")
@@ -132,7 +144,8 @@ def decode_png(data):
     bpp = {0: 1, 2: 3, 4: 2, 6: 4}.get(ctype)
     if not bpp:
         raise Unsupported("color type")
-    raw = zlib.decompress(b"".join(idat))
+    # Each row has a filter byte; interlaced images have up to 7 passes.
+    raw = _inflate(idat, width * height * bpp + 2 * height + 64)
     px = _deinterlace(raw, width, height, bpp) if interlace else _unfilter(raw, width, height, bpp)
     if ctype == 6:
         return width, height, "rgba", px
@@ -250,8 +263,8 @@ def _recolor_fn(transform, mode):
 
 def _palette_counts(payload, width, height):
     pal, chunks, depth = payload
-    raw = zlib.decompress(b"".join(b for k, b in chunks if k == b"IDAT"))
     row_bytes = (width * depth + 7) // 8
+    raw = _inflate([b for k, b in chunks if k == b"IDAT"], (row_bytes + 1) * height)
     data = _unfilter(raw, row_bytes, height, 1)
     counts = [0] * len(pal)
     per_byte = 8 // depth

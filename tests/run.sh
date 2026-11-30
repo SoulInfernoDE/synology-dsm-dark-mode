@@ -1,0 +1,186 @@
+#!/bin/bash
+# Offline tests of the parts that run on the NAS: DSM port detection, the
+# rebuild request handler (regen.cgi, also with many users at once) and the
+# image codec. Requirements: bash, dash or busybox optional, python3.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+ROOT="$PWD"
+W="$(mktemp -d)"
+trap 'rm -rf "$W"' EXIT
+PASS=0
+FAIL=0
+
+t() {
+  if [ "$2" = "$3" ]; then
+    PASS=$((PASS + 1))
+    echo "ok   $1"
+  else
+    FAIL=$((FAIL + 1))
+    printf 'FAIL %s\n     got  [%s]\n     want [%s]\n' "$1" "$2" "$3"
+  fi
+}
+
+cd "$W" || exit 1
+
+echo "== DSM ports"
+sed -n '/^DSM_JSON=/,/^}/p' "$ROOT/src/bin/darkmode-regen" >ports.sh
+printf '[dms]\ntitle="HTTP"\ndst.ports="5070/tcp"\n[dms_https]\ndst.ports="5071/tcp"\n[http]\ndst.ports="80/tcp"\n' >sc
+sed 's/dms/dsm/' sc >sc-fixed
+printf '{"port":5080,"https":{"hsts":false},"ssl":{"port":5081}}' >json
+printf '{"broken' >json-broken
+printf '{"port":"5;rm","ssl":{}}' >json-odd
+printf 'admin_port="5090"\nsecure_admin_port="5091"\n' >info
+for sh in "bash --posix" dash "busybox sh"; do
+  command -v "${sh%% *}" >/dev/null || continue
+  ports() { DARKMODE_DSM_JSON=$1 DARKMODE_DSM_SC=$2 DARKMODE_SYNOINFO=$3 $sh -c '. ./ports.sh; echo $(dsm_ports http) / $(dsm_ports https)'; }
+  t "$sh: DSM.json on one line" "$(ports json none none)" "5080 5000 / 5081 5001"
+  t "$sh: synow3.sc" "$(ports none sc none)" "5070 5000 / 5071 5001"
+  t "$sh: synow3.sc with the section name corrected" "$(ports none sc-fixed none)" "5070 5000 / 5071 5001"
+  t "$sh: synoinfo.conf" "$(ports none none info)" "5090 5000 / 5091 5001"
+  t "$sh: nothing found" "$(ports none none none)" "5000 / 5001"
+  t "$sh: all sources" "$(ports json sc info)" "5080 5070 5090 5000 / 5081 5071 5091 5001"
+  t "$sh: broken DSM.json" "$(ports json-broken sc none)" "5070 5000 / 5071 5001"
+  t "$sh: odd values" "$(ports json-odd none none)" "5000 / 5001"
+done
+
+echo "== regen.cgi"
+mkdir -p DarkMode/bin DarkMode/ui var root/webman
+printf '#!/bin/sh\necho run >>%s/runs\n' "$W" >DarkMode/bin/darkmode-regen
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "$QUERY_STRING" >>%s/queries\n[ "$HTTP_COOKIE" = "id=none" ] && exit 0\necho "${HTTP_COOKIE#id=}"\n' "$W" >auth.cgi
+printf 'administrators:x:101:admin,root,%s\nusers:x:100:bob\n' "$(seq -s, -f 'adm%g' 20)" >group
+for i in $(seq 420); do : >"root/webman/m$i.css"; done
+for i in $(seq 20); do : >"root/webman/p$i.css"; done
+: >root/webman/real.css
+: >root/webman/a.css
+sed "s|^VAR=.*|VAR=$W/var|" "$ROOT/src/ui/regen.cgi" >DarkMode/ui/regen.cgi
+chmod 755 auth.cgi DarkMode/bin/darkmode-regen DarkMode/ui/regen.cgi
+export DARKMODE_AUTH_CGI="$W/auth.cgi" DARKMODE_GROUP_FILE="$W/group" DARKMODE_WEB_ROOT="$W/root"
+
+reset() {
+  rm -f var/* runs queries
+  python3 -I -c '
+import json, os
+s = os.stat("root/webman/real.css")
+json.dump({"signature": "x", "sources": {"webman/real.css": "%d:%d" % (s.st_size, s.st_mtime_ns)}},
+          open("DarkMode/ui/manifest.json", "w"))'
+  echo '{"state":"ok"}' >DarkMode/ui/status.json
+}
+call() {
+  printf '%s' "$2" | REQUEST_METHOD=${M-POST} HTTP_X_DSM_DARK=${X-1} HTTP_COOKIE="id=$1" \
+    HTTP_X_SYNO_TOKEN="${T-tok}" CONTENT_LENGTH=${L-${#2}} DarkMode/ui/regen.cgi | tr -d '\r' | awk 'NR == 1 { s = $2 } END { print s, $0 }'
+}
+fresh='200 {"ok":true,"started":false}'
+started='200 {"ok":true,"started":true}'
+denied='403 {"ok":false}'
+
+reset
+t "user: lists are ignored" "$(call bob '{"sheets":["webman/a.css"],"all":["webman/a.css"]}')" "$fresh"
+t "user: no list is written" "$(ls var/*-sheets.txt 2>/dev/null)" ""
+reset
+t "admin: lists are accepted" "$(call admin '{"sheets":["webman/a.css?v=1"],"all":["webman/a.css"]}')" "$started"
+t "admin: lists are stored" "$(cat var/page-sheets.txt var/extra-sheets.txt | tr '\n' ' ')" "webman/a.css webman/a.css?v=1 "
+for body in '{"sheets":["webman/none.css"]}' '{"sheets":["webman/a.css\n"]}' '{"sheets":["webman/../webman/a.css"]}' \
+  '{"sheets":["/etc/passwd"]}' '{"sheets":"x","all":{"a":1}}' '{' '[1]' ''; do
+  reset
+  t "admin: refused content $body" "$(call admin "$body")" "$fresh"
+done
+reset
+echo x >>root/webman/real.css
+t "user: a changed stylesheet starts a build" "$(call bob '{}')" "$started"
+t "user: not again within 30 seconds" "$(call bob '{}')" "$fresh"
+for state in waiting failed; do
+  reset
+  echo "{\"state\":\"$state\"}" >DarkMode/ui/status.json
+  t "user: state $state starts a build" "$(call bob '{}')" "$started"
+done
+reset
+rm DarkMode/ui/manifest.json
+t "user: no build yet starts a build" "$(call bob '{}')" "$started"
+reset
+t "anonymous request" "$(call none '{}')" "$denied"
+t "missing header" "$(X='' call admin '{}')" "$denied"
+t "GET" "$(M=GET call admin '{}')" '405 {"ok":false}'
+t "malformed token" "$(T='a&user=admin' call admin '{}')" "$denied"
+t "malformed token never reaches DSM" "$(grep -c 'user=admin' queries)" 0
+t "empty token (CSRF protection off)" "$(T='' call admin '{}')" "$fresh"
+t "body too large" "$(L=999999 call admin '{}')" '413 {"ok":false}'
+t "odd length" "$(L=abc call admin '{}')" '413 {"ok":false}'
+for name in adm 'adm.' -e 'admin,root'; do
+  reset
+  t "not an administrator: $name" "$(call "$name" '{"sheets":["webman/a.css"]}')" "$fresh"
+done
+for round in $(seq "${ROUNDS:-5}"); do
+  reset
+  for i in $(seq 20); do
+    call "adm$i" "{\"sheets\":[\"webman/m$i.css\"],\"all\":[\"webman/p$i.css\"]}" >/dev/null 2>>var/err &
+  done
+  wait
+  sleep 0.3
+  t "20 administrators at once ($round): entries, page list, builds, errors" \
+    "$(grep -c m var/extra-sheets.txt) $(wc -l <var/page-sheets.txt) $(wc -l <runs) $(wc -c <var/err)" "20 1 1 0"
+done
+
+reset
+echo garbage >var/last-request
+echo '{"state":"failed"}' >DarkMode/ui/status.json
+t "unreadable time of the last request" "$(call bob '{}')" "$started"
+reset
+echo $(($(date +%s) + 86400)) >var/last-request
+echo '{"state":"failed"}' >DarkMode/ui/status.json
+t "last request in the future (clock was set back)" "$(call bob '{}')" "$started"
+
+echo "== Build lock"
+mkdir -p P/bin P/ui P/lib P/share v
+cp "$ROOT/src/bin/darkmode-regen" P/bin/
+printf 'import time\nopen("%s/builds", "a").write("x\\n")\ntime.sleep(3)\n' "$W" >P/lib/darkgen.py
+# curl fails at once: the list of the browser is used.
+mkdir -p nocurl
+printf '#!/bin/sh\nexit 7\n' >nocurl/curl
+chmod 755 nocurl/curl
+dead="$(sh -c 'echo $$')"
+for start in none dead empty; do
+  for round in $(seq "${ROUNDS:-5}"); do
+    rm -rf v builds
+    mkdir v
+    echo webman/a.css >v/page-sheets.txt
+    [ "$start" = none ] || mkdir v/regen.lock
+    [ "$start" = dead ] && echo "$dead" >v/regen.lock/pid
+    for _ in $(seq 10); do
+      PATH="$W/nocurl:$PATH" SYNOPKG_PKGDEST="$W/P" SYNOPKG_PKGVAR="$W/v" SYNOPKG_PKGNAME=P sh P/bin/darkmode-regen >/dev/null 2>&1 &
+    done
+    wait
+    t "10 runs at once, lock before: $start ($round): builds, locks left" "$(wc -l <builds) $(ls v | grep -c lock)" "1 0"
+  done
+done
+
+echo "== Image codec"
+cat >img.py <<'PY'
+import resource, struct, sys, zlib
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import darkimg
+resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+
+def png(w, h, ct, data, extra=b""):
+    return (darkimg.PNG_SIG + darkimg._chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, ct, 0, 0, 0)) + extra
+            + darkimg._chunk(b"IDAT", data) + darkimg._chunk(b"IEND", b""))
+
+c = zlib.compressobj(9)
+bomb = b"".join(c.compress(bytes(1 << 20)) for _ in range(1500)) + c.flush()
+good = zlib.compress(b"".join(b"\0" + b"\x50\x50\x50\xff" * 16 for _ in range(16)))
+pal = darkimg._chunk(b"PLTE", b"\x50\x50\x50" * 4)
+for name, data in (("bomb", png(16, 16, 6, bomb)), ("palette bomb", png(16, 16, 3, bomb, pal)),
+                   ("huge header", png(60000, 60000, 6, good)), ("normal", png(16, 16, 6, good))):
+    try:
+        darkimg.dark_png(data, lambda rgb, *a: rgb)
+        print(name, "handled")
+    except darkimg.Unsupported:
+        print(name, "refused")
+    except Exception as e:
+        print(name, type(e).__name__)
+PY
+t "images" "$(python3 -I img.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "bomb refused;palette bomb refused;huge header refused;normal handled;"
+
+echo "passed $PASS, failed $FAIL"
+[ "$FAIL" = 0 ]

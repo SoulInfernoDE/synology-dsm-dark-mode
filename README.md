@@ -63,10 +63,11 @@ the theme on the NAS from the stylesheets DSM actually loads:
    stylesheet is swapped in without reloading the page. Recolored images are
    cached, so a rebuild takes about 3 seconds.
 7. **Any access path:** the list of stylesheets comes from DSM's start page,
-   fetched locally over HTTP or HTTPS. When the NAS cannot fetch it (reverse
-   proxy, own domain, HTTPS redirect, other ports, access rules), the list the
+   fetched locally over HTTP or HTTPS on the ports DSM is set to. When the NAS
+   cannot fetch it (access rules, unusual setups), the list an administrator's
    browser reports at login is used instead, so the theme is built however
-   DSM is reached.
+   DSM is reached. Lists are only taken from administrators, because they
+   shape the theme of all users; the light/dark choice is each user's own.
 8. **Styles added at runtime:** some apps (for example Container Manager)
    insert their CSS from JavaScript when they open, so it is not on the NAS
    as a file. The desktop script makes the dark copies of those rules in the
@@ -105,6 +106,11 @@ File Station, Storage Manager, Resource Monitor, DSM Help, Package Center)
 plus Container Manager on 7.4.1, charts, light mode unchanged (computed
 colors of 9,000 elements compared), self-healing after a changed system
 stylesheet, build when the start page is not reachable (reverse proxy).
+
+Since 1.0.4 (DSM 7.4.1): changed DSM ports and HTTPS redirect, an administrator
+and two normal users at the same time (separate choices, sessions, 60 parallel
+checks), CSRF protection on and off. `tests/run.sh` covers port detection, the
+request handler and the image codec offline.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

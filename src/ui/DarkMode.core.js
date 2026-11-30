@@ -605,6 +605,10 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     const media = window.matchMedia ? window.matchMedia(DM.AUTO_MEDIA) : null;
     const listeners = [];
     let mode = "auto";
+    let current = "";        // signature of the newest build on the NAS
+    let checking = false;    // a freshness check is running
+    let lastCheck = 0;
+    let waiting = false;     // a poll for a new build is running
 
     function ownLinks() {
       return Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
@@ -715,19 +719,39 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       return list;
     }
 
-    async function checkFresh() {
-      let manifest;
+    async function loadManifest() {
       try {
-        const res = await fetch(DM.BASE + "manifest.json?_=" + Date.now(), { credentials: "same-origin" });
-        if (!res.ok) return;
-        manifest = await res.json();
-      } catch (e) { return; }
+        const res = await fetch(DM.BASE + "manifest.json?_=" + Date.now(), { credentials: "same-origin", cache: "no-store" });
+        return res.ok ? await res.json() : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    // The manifest shipped with the package describes no build yet.
+    function buildOf(manifest) {
+      return manifest.generator ? manifest.signature || "" : "";
+    }
+
+    // At most one check at a time, and not more often than every 30 seconds.
+    async function checkFresh() {
+      if (checking || Date.now() - lastCheck < 30000) return;
+      checking = true;
+      lastCheck = Date.now();
+      try {
+        await runCheck();
+      } finally {
+        checking = false;
+      }
+    }
+
+    async function runCheck() {
+      const manifest = await loadManifest();
+      const build = buildOf(manifest);
       // DSM links style.css with a version parameter from its own cache, which
       // does not change when the NAS rebuilds the file: browsers may keep an
       // older build. Swap it for the current one.
-      if (manifest.signature && manifest.signature !== loadedSignature()) {
-        reloadSheet(manifest.signature);
-      }
+      if (build) useBuild(build);
       const known = new Set((manifest.hrefs || []).map(h => h.replace(/^(\.?\/)+/, "")));
       const missing = loadedSheets().filter(h => !known.has(h));
       // The NAS rebuilds when a stylesheet is new (new URL) or changed on disk
@@ -743,30 +767,41 @@ if (!SYNO.SDS.DarkMode.start) (function () {
         });
         answer = await res.json();
       } catch (e) { return; }
-      if ((answer && answer.started) || !ready()) waitForRebuild(manifest.signature, 0);
+      if (((answer && answer.started) || !build) && !waiting) {
+        waiting = true;
+        waitForRebuild(build, 0);
+      }
     }
 
     // Polls for a new build. The first build on a slow NAS can take minutes.
-    function waitForRebuild(oldSignature, attempt) {
-      if (attempt > 360) return;
+    function waitForRebuild(old, attempt) {
+      if (attempt > 360) {
+        waiting = false;
+        return;
+      }
       setTimeout(async () => {
-        try {
-          const res = await fetch(DM.BASE + "manifest.json?_=" + Date.now(), { credentials: "same-origin" });
-          const manifest = await res.json();
-          if (manifest.signature !== oldSignature) {
-            reloadSheet(manifest.signature);
-            return;
-          }
-        } catch (e) { /* try again */ }
-        waitForRebuild(oldSignature, attempt + 1);
+        const build = buildOf(await loadManifest());
+        if (build && build !== old) {
+          waiting = false;
+          useBuild(build);
+          return;
+        }
+        waitForRebuild(old, attempt + 1);
       }, 5000);
     }
 
-    function reloadSheet(version) {
+    function currentHref() {
+      return DM.BASE + "style.css?v=" + encodeURIComponent(current);
+    }
+
+    // Shows the given build of the stylesheet.
+    function useBuild(build) {
+      current = build;
+      if (loadedSignature() === build) return;
       const links = ownLinks();
       if (!links.length) return;
       const last = links[links.length - 1];
-      const href = DM.BASE + "style.css?v=" + encodeURIComponent(version);
+      const href = currentHref();
       if (last.getAttribute("href") === href) return;
       const link = last.cloneNode();
       link.href = href;
@@ -788,15 +823,25 @@ if (!SYNO.SDS.DarkMode.start) (function () {
           media.addEventListener ? media.addEventListener("change", onChange) : media.addListener(onChange);
         }
         // A copy of the stylesheet DSM inserts later starts with the original
-        // condition: give it the user's choice once it has loaded.
+        // condition: give it the user's choice once it has loaded. When packages
+        // change, DSM also replaces our link with its own ("?v=<config time>"),
+        // which the browser may have cached before the theme was built: point it
+        // to the current build right away.
         new MutationObserver(records => {
+          let replaced = false;
           for (const record of records) {
             for (const node of record.addedNodes) {
-              if (node.tagName === "LINK" && ownLinks().indexOf(node) >= 0) {
-                node.addEventListener("load", apply, { once: true });
+              if (node.tagName !== "LINK" || ownLinks().indexOf(node) < 0) continue;
+              node.addEventListener("load", apply);
+              if (current && node.getAttribute("href") !== currentHref()) {
+                node.setAttribute("href", currentHref());
+                replaced = true;
               }
             }
           }
+          // Package stopped: DSM removes the link, charts turn light again.
+          if (records.some(r => r.removedNodes.length) && !ownLinks().length) apply();
+          if (replaced) checkFresh();
         }).observe(document.head, { childList: true });
         checkFresh();
       },
@@ -805,6 +850,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       isDark: () => isDark() && ready(),
       ready: ready,
       buildState: buildState,
+      checkFresh: checkFresh,
       onChange: fn => listeners.push(fn)
     };
   })();
@@ -883,6 +929,8 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       }
       const state = await Theme.buildState();
       if (Theme.ready()) return;
+      // The NAS is done, but this page still shows an older copy.
+      if (state === "ok") Theme.checkFresh();
       const key = state === "failed" ? "failed" : "preparing";
       const pkg = SYNO.SDS.DarkMode.BASE.replace(/\/$/, "").split("/").pop();
       this.status.setValue(String.format(_TT(SYNO.SDS.DarkMode.APP, "panel", key), "/var/packages/" + pkg + "/var/regen.log"));

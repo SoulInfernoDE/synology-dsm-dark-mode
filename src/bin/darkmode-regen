@@ -53,12 +53,30 @@ take_lock() {
   echo $$ > "$LOCK/pid"
 }
 if ! take_lock; then
+  # Another run may just have created the lock and not written its PID yet.
   pid="$(cat "$LOCK/pid" 2>/dev/null)"
+  i=0
+  while [ -z "$pid" ] && [ "$i" -lt 4 ]; do
+    sleep 0.5
+    pid="$(cat "$LOCK/pid" 2>/dev/null)"
+    i=$((i + 1))
+  done
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     exit 0
   fi
+  # Stale. Only one run at a time may remove it, and looks again before it
+  # does: until then another run may have taken over.
+  find "$LOCK.takeover" -maxdepth 0 -mmin +1 -exec rmdir {} \; 2>/dev/null
+  mkdir "$LOCK.takeover" 2>/dev/null || exit 0
+  if [ "$(cat "$LOCK/pid" 2>/dev/null)" != "$pid" ]; then
+    rmdir "$LOCK.takeover"
+    exit 0
+  fi
   rm -rf "$LOCK"
-  take_lock || exit 0
+  took=0
+  take_lock && took=1
+  rmdir "$LOCK.takeover"
+  [ "$took" = 1 ] || exit 0
 fi
 trap 'rm -rf "$LOCK"' EXIT
 # A trap on INT/TERM replaces the default, so end explicitly (package stop).
@@ -80,18 +98,39 @@ if [ -f "$LOG" ] && [ "$(wc -l < "$LOG")" -gt 500 ]; then
   tail -n 200 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
 
-conf_port() {
-  sed -n "s/^$1=\"\{0,1\}\([0-9]*\)\"\{0,1\}\$/\1/p" /etc/synoinfo.conf 2>/dev/null | head -n1
+# DSM keeps its ports in DSM.json (web server) and synow3.sc (firewall service
+# list, with "dms" for "dsm"); older versions had them in synoinfo.conf.
+DSM_JSON="${DARKMODE_DSM_JSON:-/usr/syno/etc/www/DSM.json}"
+DSM_SC="${DARKMODE_DSM_SC:-/usr/syno/etc/services.d/synow3.sc}"
+SYNOINFO="${DARKMODE_SYNOINFO:-/etc/synoinfo.conf}"
+
+# dsm_ports http|https: every port DSM may use, most reliable source first.
+dsm_ports() {
+  case "$1" in
+    http) section=""; key="admin_port"; default=5000 ;;
+    *) section="_https"; key="secure_admin_port"; default=5001 ;;
+  esac
+  {
+    python3 -I -c '
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    conf = json.load(f)
+print((conf if sys.argv[2] == "http" else conf["ssl"])["port"])
+' "$DSM_JSON" "$1" 2>/dev/null
+    for name in dms dsm; do
+      sed -n "/^\[${name}${section}\]/,/^\[/s/^dst\.ports=\"\{0,1\}\([0-9]*\)\/tcp.*/\1/p" "$DSM_SC" 2>/dev/null
+    done
+    sed -n "s/^${key}=\"\{0,1\}\([0-9]*\)\"\{0,1\}\$/\1/p" "$SYNOINFO" 2>/dev/null
+    echo "$default"
+  } | grep -E '^[0-9]{1,5}$' | awk '!seen[$0]++'
 }
-http_port="$(conf_port admin_port)"
-https_port="$(conf_port secure_admin_port)"
 
 # Saves DSM's start page to var/index.html. Redirects are not followed (they
 # may point to an external domain); HTTPS is tried as well. On failure
 # $fetch_error says what happened for each address.
 fetch_start_page() {
   fetch_error=""
-  for url in "http://127.0.0.1:${http_port:-5000}/" "https://127.0.0.1:${https_port:-5001}/"; do
+  for url in $(dsm_ports http | sed 's|.*|http://127.0.0.1:&/|') $(dsm_ports https | sed 's|.*|https://127.0.0.1:&/|'); do
     code="$(curl -sSk --max-time 20 -o "$VAR/index.html.tmp" -w '%{http_code}' "$url" 2>"$VAR/curl.err")"
     if [ "$code" = "200" ] && grep -q 'rel="stylesheet"' "$VAR/index.html.tmp" 2>/dev/null; then
       mv "$VAR/index.html.tmp" "$VAR/index.html"

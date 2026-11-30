@@ -69,11 +69,13 @@ tatsächlich lädt:
    Umgefärbte Bilder werden zwischengespeichert, ein Neuaufbau dauert etwa
    3 Sekunden.
 7. **Jeder Zugangsweg:** Die Liste der Stylesheets stammt von DSMs
-   Startseite, lokal per HTTP oder HTTPS abgerufen. Kann das NAS sie nicht
-   abrufen (Reverse Proxy, eigene Domain, HTTPS-Weiterleitung, andere Ports,
-   Zugriffsregeln), wird die Liste verwendet, die der Browser bei der
-   Anmeldung meldet – das Design entsteht also unabhängig davon, wie DSM
-   aufgerufen wird.
+   Startseite, lokal per HTTP oder HTTPS über die in DSM eingestellten Ports
+   abgerufen. Kann das NAS sie nicht abrufen (Zugriffsregeln, ungewöhnliche
+   Umgebungen), wird die Liste verwendet, die der Browser eines Administrators
+   bei der Anmeldung meldet – das Design entsteht also unabhängig davon, wie
+   DSM aufgerufen wird. Listen werden nur von Administratoren angenommen, weil
+   sie das Design aller Benutzer bestimmen; hell oder dunkel wählt jeder
+   Benutzer für sich.
 8. **Zur Laufzeit eingefügte Stile:** Manche Apps (zum Beispiel der
    Container Manager) fügen ihr CSS beim Öffnen per JavaScript ein; es liegt
    also nicht als Datei auf dem NAS. Das Desktop-Skript erzeugt die dunklen
@@ -115,6 +117,11 @@ Ressourcen-Monitor, DSM-Hilfe, Paket-Zentrum) sowie Container Manager unter
 9.000 Elementen verglichen), Selbstheilung nach einem geänderten
 System-Stylesheet, Erstellung bei nicht erreichbarer Startseite (Reverse
 Proxy).
+
+Seit 1.0.4 (DSM 7.4.1): geänderte DSM-Ports und HTTPS-Weiterleitung, ein
+Administrator und zwei normale Benutzer gleichzeitig (getrennte Wahl, Sitzungen,
+60 parallele Prüfungen), CSRF-Schutz an und aus. `tests/run.sh` prüft
+Porterkennung, Anfragebearbeitung und Bild-Codec offline.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
