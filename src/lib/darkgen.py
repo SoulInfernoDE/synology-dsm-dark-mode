@@ -32,7 +32,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import darkimg  # noqa: E402
 
-GENERATOR_VERSION = 2
+GENERATOR_VERSION = 3
 MEDIA_AUTO = "(prefers-color-scheme: dark)"
 BOOST = ":not(#dsmdark)"
 OWN_DIR = "webman/3rdparty/DarkMode/"
@@ -483,6 +483,37 @@ def custom_prop_role(name):
     return "text"
 
 
+BORDER_STYLES = {"none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"}
+BORDER_FALLBACK = "#c6d4e0"  # DSM's usual border, for variables set where the generator cannot see
+# Suffix of the variable that holds only the color of a border variable.
+BORDER_COLOR_SUFFIX = "--dsmdark-color"
+
+
+def border_color(value):
+    """Color part of a border shorthand that uses variables.
+
+    Width and style are left to DSM's own rules. Copied with the higher
+    specificity of the dark rules they would bring back borders that DSM
+    removes elsewhere with "border:none".
+    """
+    m = VAR_RE.fullmatch(value.strip())
+    if m:
+        return "var(%s%s, %s)" % (m.group(1), BORDER_COLOR_SUFFIX, BORDER_FALLBACK)
+    tokens = [t.strip() for t in split_top(value, " ") if t.strip()]
+    for t in tokens:
+        if parse_color(t) or t.lower() in ("transparent", "currentcolor"):
+            return t
+    # A variable for the color comes after the style, one for the width before it.
+    style = next((i for i, t in enumerate(tokens) if t.lower() in BORDER_STYLES), -1)
+    variables = [t for t in tokens[style + 1:] if t.lower().startswith("var(")]
+    return variables[-1] if variables else "currentcolor"
+
+
+def is_border_shorthand(value):
+    """True if a custom property holds a border ("1px solid #fff", "none")."""
+    return any(t.strip().lower() in BORDER_STYLES for t in split_top(value, " "))
+
+
 class Context:
     def __init__(self, root_vars):
         self.root_vars = root_vars
@@ -708,12 +739,26 @@ class Generator:
     def convert_one(self, prop, value, base_dir):
         ctx = self.ctx
         if prop.startswith("--"):
+            role = custom_prop_role(prop)
+            res = []
             if COLOR_RE.search(value) or VAR_RE.search(value):
-                role = custom_prop_role(prop)
                 new = transform_colors(value, role, ctx)
                 if new != value or COLOR_RE.search(value):
-                    return [(prop, absolutize_urls(new, base_dir, self.images))]
-            return []
+                    res.append((prop, absolutize_urls(new, base_dir, self.images)))
+            elif value.lower() == "none":
+                # Turns off a border or shadow that another dark rule sets.
+                res.append((prop, value))
+            if role == "border" and not re.search(r"(?:border|outline).*(?:color|radius|width|size)", prop.split("__", 1)[0]):
+                color = None
+                if is_border_shorthand(value):
+                    color = border_color(value)
+                elif VAR_RE.fullmatch(value):
+                    # May be another border variable or a plain color.
+                    m = VAR_RE.fullmatch(value)
+                    color = "var(%s%s, %s)" % (m.group(1), BORDER_COLOR_SUFFIX, value)
+                if color:
+                    res.append((prop + BORDER_COLOR_SUFFIX, transform_colors(color, "border", ctx)))
+            return res
         if prop in TEXT_PROPS:
             return [(prop, transform_colors(value, "text", ctx))]
         if prop == "background-color":
@@ -736,7 +781,7 @@ class Generator:
             if value.strip().lower() in ("inherit", "initial", "unset", "revert"):
                 return [(longhand, value)]
             if _opaque_var(value, ctx):
-                return [(prop, transform_colors(value, "border", ctx))]
+                return [(longhand, transform_colors(border_color(value), "border", ctx))]
             colors = [t for t in split_top(value, " ") if t and (parse_color(t) or t.lower().startswith("var(") or t.lower() in ("transparent", "currentcolor"))]
             if prop == "outline" and not colors:
                 return [(longhand, "currentcolor")]

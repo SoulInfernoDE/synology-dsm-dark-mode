@@ -1,7 +1,8 @@
 #!/bin/bash
 # Offline tests of the parts that run on the NAS: DSM port detection, the
-# rebuild request handler (regen.cgi, also with many users at once) and the
-# image codec. Requirements: bash, dash or busybox optional, python3.
+# rebuild request handler (regen.cgi, also with many users at once), the border
+# rules of the generator and the image codec. Requirements: bash, python3; dash,
+# busybox and node optional.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
@@ -153,6 +154,50 @@ for start in none dead empty; do
     t "10 runs at once, lock before: $start ($round): builds, locks left" "$(wc -l <builds) $(ls v | grep -c lock)" "1 0"
   done
 done
+
+echo "== Borders"
+mkdir -p gen/scripts
+cat >gen/scripts/t.css <<'CSS'
+.win .head{--win-border__head: 1px solid rgba(198, 212, 224, 0.5);border-bottom:var(--win-border__head)}
+.win.widget .head{border:none;background:none}
+.win.eula .head{--win-border__head: none}
+.btn{--btn-border-width: 1px;--btn-border-color: rgba(198, 212, 224, 0);border:var(--btn-border-width) solid var(--btn-border-color)}
+.btn.plain{border:0}
+.picker{--color-picker-border: 1px dashed #c6d4e0;border:var(--color-picker-border)}
+.line{border:1px solid #c6d4e0}
+.late{border:var(--elsewhere-border) !important}
+.tri{border-left:var(--size) solid rgba(0,0,0,0)}
+.rnd{--x-border-radius: var(--r)}
+CSS
+echo scripts/t.css >gen/list
+python3 -I -B "${DARKGEN:-$ROOT/src/lib/darkgen.py}" --root gen --list gen/list --out gen/out.css --extra "$ROOT/src/share/extra.css" --quiet
+rule() { grep -F "$1:not(#dsmdark){" gen/out.css | sed 's/^[^{]*{//; s/}$//' | tr -d '\n'; }
+# Width or style in the dark rules would bring back borders that DSM removes.
+t "no border width or style in the dark rules" "$(sed '/hand-written/,$d' gen/out.css | grep -oE '[{;](border|outline)(-(top|right|bottom|left))?:[^;}]*|border-(width|style)' | tr '\n' ' ')" ""
+t "border from a variable" "$(rule '.win .head')" "--win-border__head:1px solid rgba(59,69,78,0.5);--win-border__head--dsmdark-color:rgba(59,69,78,0.5);border-bottom-color:var(--win-border__head--dsmdark-color, #3b454e)"
+t "border removed" "$(rule '.win.widget .head')" "border-color:currentcolor;background-color:transparent;background-image:none"
+t "variable turned off" "$(rule '.win.eula .head')" "--win-border__head:none;--win-border__head--dsmdark-color:currentcolor"
+t "width and color from variables" "$(rule .btn)" "--btn-border-color:rgba(198,212,224,0);border-color:var(--btn-border-color)"
+t "variable named after a color picker" "$(rule .picker)" "--color-picker-border:1px dashed #3b454e;--color-picker-border--dsmdark-color:#3b454e;border-color:var(--color-picker-border--dsmdark-color, #3b454e)"
+t "plain border" "$(rule .line)" "border-color:#3b454e"
+t "unknown variable, important" "$(rule .late)" "border-color:var(--elsewhere-border--dsmdark-color, #3b454e) !important"
+t "literal color" "$(rule .tri)" "border-left-color:rgba(0,0,0,0)"
+t "radius is no border" "$(rule .rnd)" ""
+t "white loading mask" "$(grep -c 'v-spin-wrapper-masking' gen/out.css)" "2"
+if command -v node >/dev/null; then
+  cat >borders.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const part = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+const code = part("const BORDER_LONGHANDS", "const PSEUDO_ELEMENT") + part("function customRole", "// Light values")
+  + part("function tokens", "function splitTop");
+const { borderColor, borderVariable } = new Function(code + "return { borderColor, borderVariable };")();
+console.log([borderColor("var(--a-border__b)"), borderColor("var(--w) solid var(--c)"), borderColor("1px solid #c6d4e0"),
+  borderColor("var(--s) solid rgba(0, 0, 0, 0)"), borderColor("1px solid var(--c, rgba(1, 2, 3, .5))"), borderColor("var(--w) solid"),
+  borderVariable("--color-picker-border", "1px solid #fff"), borderVariable("--x-border-radius", "var(--r)"),
+  borderVariable("--x-border", "none"), borderVariable("--x-border", "var(--y)")].join(" | "));
+JS
+  t "the same rules in the browser" "$(node borders.js "$ROOT/src/ui/DarkMode.core.js")" "var(--a-border__b--dsmdark-color, #c6d4e0) | var(--c) | #c6d4e0 | rgba(0, 0, 0, 0) | var(--c, rgba(1, 2, 3, .5)) | currentcolor | #fff |  | currentcolor | var(--y--dsmdark-color, var(--y))"
+fi
 
 echo "== Image codec"
 cat >img.py <<'PY'

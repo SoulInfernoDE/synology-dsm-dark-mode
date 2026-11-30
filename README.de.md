@@ -121,7 +121,10 @@ Proxy).
 Seit 1.0.4 (DSM 7.4.1): geänderte DSM-Ports und HTTPS-Weiterleitung, ein
 Administrator und zwei normale Benutzer gleichzeitig (getrennte Wahl, Sitzungen,
 60 parallele Prüfungen), CSRF-Schutz an und aus. `tests/run.sh` prüft
-Porterkennung, Anfragebearbeitung und Bild-Codec offline.
+Porterkennung, Anfragebearbeitung, Rahmenregeln und Bild-Codec offline.
+
+Seit 1.0.5 (DSM 7.4.1): Rahmenbreiten und -arten von 2951 Selektoren aus DSMs
+Stylesheets in Firefox mit und ohne Design verglichen (kein Unterschied).
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 

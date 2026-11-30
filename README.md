@@ -110,7 +110,10 @@ stylesheet, build when the start page is not reachable (reverse proxy).
 Since 1.0.4 (DSM 7.4.1): changed DSM ports and HTTPS redirect, an administrator
 and two normal users at the same time (separate choices, sessions, 60 parallel
 checks), CSRF protection on and off. `tests/run.sh` covers port detection, the
-request handler and the image codec offline.
+request handler, the border rules and the image codec offline.
+
+Since 1.0.5 (DSM 7.4.1): border widths and styles of 2951 selectors from DSM's
+stylesheets compared in Firefox with and without the theme (no difference).
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

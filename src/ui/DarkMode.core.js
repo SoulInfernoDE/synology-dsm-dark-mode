@@ -301,6 +301,15 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       "border-bottom-color": ["border-bottom", "border-color", "border"], "border-left-color": ["border-left", "border-color", "border"],
       "outline-color": ["outline"]
     };
+    // Of a border shorthand only the color is copied, see border_color() in darkgen.py.
+    const BORDER_LONGHANDS = {
+      "border": "border-color", "border-top": "border-top-color", "border-right": "border-right-color",
+      "border-bottom": "border-bottom-color", "border-left": "border-left-color", "outline": "outline-color"
+    };
+    const BORDER_STYLE = /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/i;
+    const BORDER_FALLBACK = "#c6d4e0";
+    const BORDER_COLOR_SUFFIX = "--dsmdark-color";
+    const ONE_VAR = /^var\(\s*(--[\w-]+)\s*(?:,\s*[^()]*(?:\([^()]*\)[^()]*)*)?\)$/;
     const COLOR = /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\([^()]*\)|\b(?:white|black|gray|grey|silver|whitesmoke|gainsboro|lightgray|lightgrey|darkgray|darkgrey|dimgray|dimgrey|snow|ivory|aliceblue|ghostwhite)\b/gi;
     const PSEUDO_ELEMENT = /^:(?::|(?:before|after|first-line|first-letter|selection|-moz-selection|-moz-placeholder|-ms-input-placeholder|-webkit-input-placeholder)\b)/i;
     const converted = new WeakMap();  // <style> element -> [css text, dark rules]
@@ -351,6 +360,32 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       value = value.replace(/var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)/g, (m, name) => resolveVar(name, []) || m);
       return value.split(/(url\([^)]*\))/i).map(part => (/^url\(/i.test(part) ? part
         : part.replace(COLOR, c => P.transform(c, role)))).join("");
+    }
+
+    function tokens(value) {
+      return value.match(/(?:[^\s(]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || [];
+    }
+
+    function borderColor(value) {
+      const one = value.match(ONE_VAR);
+      if (one) return "var(" + one[1] + BORDER_COLOR_SUFFIX + ", " + BORDER_FALLBACK + ")";
+      const list = tokens(value);
+      const literal = list.find(t => {
+        if (/^(?:transparent|currentcolor)$/i.test(t)) return true;
+        COLOR.lastIndex = 0;
+        return COLOR.test(t) && t.replace(COLOR, "") === "";
+      });
+      if (literal) return literal;
+      const variables = list.slice(list.findIndex(t => BORDER_STYLE.test(t)) + 1).filter(t => /^var\(/i.test(t));
+      return variables.length ? variables[variables.length - 1] : "currentcolor";
+    }
+
+    // Color part of a custom property that holds a border, else null.
+    function borderVariable(name, value) {
+      if (customRole(name) !== "border" || /(?:border|outline).*(?:color|radius|width|size)/i.test(name.split("__")[0])) return null;
+      if (tokens(value).some(t => BORDER_STYLE.test(t))) return borderColor(value);
+      const one = value.match(ONE_VAR);
+      return one ? "var(" + one[1] + BORDER_COLOR_SUFFIX + ", " + value + ")" : null;
     }
 
     function splitTop(text) {
@@ -412,8 +447,15 @@ if (!SYNO.SDS.DarkMode.start) (function () {
             }
             if (!value) continue;
             COLOR.lastIndex = 0;
-            if (custom && !COLOR.test(value) && !/var\(/.test(value)) continue;
             const priority = st.getPropertyPriority(name) ? " !important" : "";
+            if (custom) {
+              const color = borderVariable(prop, value);
+              if (color) decls.push(prop + BORDER_COLOR_SUFFIX + ":" + darken(color, "border") + priority);
+              if (!COLOR.test(value) && !/var\(/.test(value) && value.toLowerCase() !== "none") continue;
+            } else if (BORDER_LONGHANDS[name]) {
+              name = BORDER_LONGHANDS[name];
+              value = /^(?:inherit|initial|unset|revert)$/i.test(value) ? value : borderColor(value);
+            }
             decls.push(name + ":" + darken(value, role) + priority);
           }
           if (decls.length) out.push(splitTop(rule.selectorText).map(boost).join(",") + "{" + decls.join(";") + "}");

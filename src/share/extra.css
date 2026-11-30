@@ -28,3 +28,14 @@ img.dsmdark-icon-plate {
   background-color: #e8e8e8 !important;
   border-radius: 22%;
 }
+
+/* Loading mask of DSM's Vue components: white in an inline style, so it
+   flashed grey over dark content (tabs of the control panel). DSM's own
+   opacity stays. */
+.v-spin-wrapper-masking[style*="background-color: rgb(255, 255, 255)"] {
+  background-color: #1e1e1e !important;
+}
+
+.v-spin-wrapper-masking[style*="background-color: rgba(255, 255, 255"] {
+  background-color: rgba(30, 30, 30, 0.6) !important;
+}
