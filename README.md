@@ -113,8 +113,8 @@ stylesheet, build when the start page is not reachable (reverse proxy).
 Since 1.0.4 (DSM 7.4.1): changed DSM ports and HTTPS redirect, an administrator
 and two normal users at the same time (separate choices, sessions, 60 parallel
 checks), CSRF protection on and off. `tests/run.sh` covers port detection, the
-request handler, the border rules, the window border and the image codec
-offline.
+request handler, the border rules, the window border, broken stylesheets
+and the image codec offline.
 
 Since 1.0.5 (DSM 7.4.1): border widths and styles of 2951 selectors from DSM's
 stylesheets compared in Firefox with and without the theme (no difference).
@@ -122,7 +122,10 @@ stylesheets compared in Firefox with and without the theme (no difference).
 Since 1.0.6 (DSM 7.4.1, Firefox and Chromium): window border switched on with
 the mouse and its color chosen and canceled in the browsers' own color dialogs,
 on windows, wizards and message boxes, not on menus and maximized windows, kept
-after a reload, off in light mode; in Firefox also as a normal user.
+after a reload, off in light mode; in Firefox also as a normal user. Broken CSS
+of another package is left out of the theme and named in the log; measured frame
+by frame in Chromium: no flash while Control Panel switches pages, with and
+without such a package.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

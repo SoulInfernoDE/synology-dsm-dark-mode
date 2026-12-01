@@ -315,6 +315,34 @@ def _skip_url(s, i):
     return len(s) if end < 0 else end + 1
 
 
+# Everything that matters for nesting. Complete strings, comments, unquoted urls
+# and escapes come first, so a quote or "/*" matched alone has no end.
+NESTING_RE = re.compile(r"""
+    "(?:[^"\\\n\r\f]|\\[\s\S])*" | '(?:[^'\\\n\r\f]|\\[\s\S])*'
+  | /\*[\s\S]*?\*/
+  | (?<![\w-])url\(\s*(?:[^"'()\\\s]|\\[\s\S])+\s*\)
+  | \\[\s\S]
+  | [{}()\[\]"'\\] | /\*
+""", re.X | re.I)
+CLOSING = {"}": "{", ")": "(", "]": "["}
+
+
+def is_balanced(css):
+    """True if css cannot change the meaning of what follows it: every bracket,
+    string and comment is closed."""
+    stack = []
+    for m in NESTING_RE.finditer(css):
+        tok = m.group()
+        if tok in ("{", "(", "["):
+            stack.append(tok)
+        elif tok in CLOSING:
+            if not stack or stack.pop() != CLOSING[tok]:
+                return False
+        elif tok in ("\"", "'", "\\", "/*"):
+            return False
+    return not stack
+
+
 def split_top(s, seps):
     """Split s at top-level characters in seps (outside (), [], strings)."""
     parts, depth, start, i = [], 0, 0, 0
@@ -373,7 +401,8 @@ def parse_blocks(css):
                     elif d == "}":
                         level -= 1
                     j += 1
-                yield prelude, css[i + 1:j - 1]
+                # A block that is not closed ends with the file.
+                yield prelude, css[i + 1:j - 1] if not level else css[i + 1:]
                 i = j
                 break
             elif c == "}":
@@ -715,7 +744,7 @@ class Generator:
     def __init__(self, ctx, images=None):
         self.ctx = ctx
         self.images = images
-        self.stats = {"rules": 0, "decls": 0, "files": 0}
+        self.stats = {"rules": 0, "decls": 0, "files": 0, "broken": 0}
 
     def convert_decls(self, body, base_dir):
         out = []
@@ -794,6 +823,15 @@ class Generator:
         base_dir = os.path.dirname(web_path)
         self._walk(strip_comments(css), base_dir, out, 0)
 
+    def _emit(self, out, rule):
+        # All stylesheets end up in one file. A browser ends an open bracket or
+        # string of a broken stylesheet with that stylesheet, but here it would
+        # swallow every rule that follows, up to the hand-written ones.
+        if is_balanced(rule):
+            out.append(rule)
+        else:
+            self.stats["broken"] += 1
+
     def _walk(self, css, base_dir, out, depth):
         for prelude, body in parse_blocks(css):
             if body is None or not prelude:
@@ -803,7 +841,7 @@ class Generator:
                 inner = []
                 self._walk(body, base_dir, inner, depth + 1)
                 if inner:
-                    out.append(prelude + "{" + "".join(inner) + "}")
+                    self._emit(out, prelude + "{" + "".join(inner) + "}")
                 continue
             if re.match(r"@(-[a-z]+-)?keyframes", low):
                 frames, has_color = [], False
@@ -823,7 +861,7 @@ class Generator:
                             decls.append(raw.strip())
                     frames.append(fp + "{" + ";".join(decls) + "}")
                 if has_color:
-                    out.append(prelude + "{" + "".join(frames) + "}")
+                    self._emit(out, prelude + "{" + "".join(frames) + "}")
                 continue
             if low.startswith("@"):
                 continue
@@ -833,7 +871,7 @@ class Generator:
             if decls:
                 self.stats["rules"] += 1
                 self.stats["decls"] += len(decls)
-                out.append(boost_selector_list(prelude) + "{" + ";".join(decls) + "}")
+                self._emit(out, boost_selector_list(prelude) + "{" + ";".join(decls) + "}")
 
 
 def collect_root_vars(sheets):
@@ -958,14 +996,17 @@ def main(argv=None):
     skipped = []
     for p, css in sheets:
         chunk = []
+        broken = gen.stats["broken"]
         try:
             gen.convert_sheet(css, p, chunk)
         except Exception as e:  # one unreadable stylesheet must not stop the build
             skipped.append(p)
             sys.stderr.write("darkgen: skipped %s: %s: %s\n" % (p, type(e).__name__, e))
             continue
+        if gen.stats["broken"] > broken:
+            sys.stderr.write("darkgen: left out %d broken rules of %s\n" % (gen.stats["broken"] - broken, p))
         if chunk:
-            body.append("/* %s */\n%s" % (p, "\n".join(chunk)))
+            body.append("/* %s */\n%s" % (p.replace("*/", ""), "\n".join(chunk)))
         gen.stats["files"] += 1
 
     images.prune()

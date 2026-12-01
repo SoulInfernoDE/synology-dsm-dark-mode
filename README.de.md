@@ -124,8 +124,8 @@ Proxy).
 Seit 1.0.4 (DSM 7.4.1): geänderte DSM-Ports und HTTPS-Weiterleitung, ein
 Administrator und zwei normale Benutzer gleichzeitig (getrennte Wahl, Sitzungen,
 60 parallele Prüfungen), CSRF-Schutz an und aus. `tests/run.sh` prüft
-Porterkennung, Anfragebearbeitung, Rahmenregeln, Fensterrahmen und Bild-Codec
-offline.
+Porterkennung, Anfragebearbeitung, Rahmenregeln, Fensterrahmen, fehlerhafte
+Stylesheets und Bild-Codec offline.
 
 Seit 1.0.5 (DSM 7.4.1): Rahmenbreiten und -arten von 2951 Selektoren aus DSMs
 Stylesheets in Firefox mit und ohne Design verglichen (kein Unterschied).
@@ -134,7 +134,10 @@ Seit 1.0.6 (DSM 7.4.1, Firefox und Chromium): Fensterrahmen mit der Maus
 eingeschaltet und seine Farbe in den Farbdialogen der Browser gewählt und
 abgebrochen, an Fenstern, Assistenten und Meldungen, nicht an Menüs und
 maximierten Fenstern, bleibt nach dem Neuladen erhalten, im hellen Design aus;
-in Firefox auch als normaler Benutzer.
+in Firefox auch als normaler Benutzer. Fehlerhaftes CSS eines anderen Pakets
+bleibt außen vor und wird im Protokoll genannt; Bild für Bild in Chromium
+gemessen: kein Aufblitzen beim Seitenwechsel in der Systemsteuerung, mit und
+ohne solch ein Paket.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 

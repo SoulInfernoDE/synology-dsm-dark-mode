@@ -1,8 +1,8 @@
 #!/bin/bash
 # Offline tests of the parts that run on the NAS: DSM port detection, the
 # rebuild request handler (regen.cgi, also with many users at once), the border
-# rules of the generator, the window border and the image codec. Requirements:
-# bash, python3; dash, busybox and node optional.
+# rules of the generator, broken stylesheets, the window border and the image
+# codec. Requirements: bash, python3; dash, busybox and node optional.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
@@ -198,6 +198,73 @@ console.log([borderColor("var(--a-border__b)"), borderColor("var(--w) solid var(
 JS
   t "the same rules in the browser" "$(node borders.js "$ROOT/src/ui/DarkMode.core.js")" "var(--a-border__b--dsmdark-color, #c6d4e0) | var(--c) | #c6d4e0 | rgba(0, 0, 0, 0) | var(--c, rgba(1, 2, 3, .5)) | currentcolor | #fff |  | currentcolor | var(--y--dsmdark-color, var(--y))"
 fi
+
+echo "== Broken stylesheets of other packages"
+# Each one is followed by a good stylesheet and the hand-written rules, which
+# must stay rules of the dark block (checked with a separate small parser).
+cat >broken.py <<'PY'
+import os, subprocess, sys
+gen, extra = sys.argv[1:]
+os.makedirs("brk/s", exist_ok=True)
+open("brk/s/good.css", "w").write(".good{color:#333}")
+open("brk/list", "w").write("s/bad.css\ns/good.css\n")
+BAD = {
+    "open url": ".a{background:#fff url(x.png;color:#333}", "open parenthesis": ".a{color:rgba(1,2,3;background:#fff}",
+    "open bracket": ".a[b{color:#333}", "backslash": ".a{color:#333\\}", "open variable": ".a{--x:#fff url(;color:#333}",
+    "open quote": '.a{--x:"#fff;color:#333}', "end in a shadow": ".a{box-shadow:0 0 1px rgba(0,0,0,.5", "no closing brace": ".a{color:#333",
+    "no closing media": "@media screen{.a{color:#333}", "extra brace": ".a{color:#333}}", "open comment": ".a{color:#333}/* x",
+    "open selector": ".a:is(.b{color:#333}", "quote in url": ".a{background:#fff url(it's.png)}", "line break in string": '.a{--x:"#fff\n";color:#333}',
+    "media with parenthesis": "@media (min-width:1px{.a{color:#333}}", "keyframes": "@keyframes k{from{color:rgba(1,2,3}to{color:#fff}}",
+    "extra parenthesis": ".a{color:rgba(1,2,3,.5));background:#fff}",
+}
+GOOD = {
+    "string": '.a{--x:"}";color:#333}', "escape": ".a\\}b{color:#333}", "data url": ".a{background:#fff url(data:image/png;base64,AA==)}",
+    "media": "@media (min-width:1px){.a{color:#333}}", "attribute": '.a[b="]{"]{color:#333}', "escaped quote": '.a{--x:"\\"#fff";color:#333}',
+}
+
+def top_rules(css):
+    """Preludes of the rules of the dark block, read the way a browser does."""
+    i, stack, start, found = css.index("@media (prefers-color-scheme"), [], 0, []
+    while i < len(css):
+        c = css[i]
+        if css.startswith("/*", i):
+            end = css.find("*/", i + 2)
+            i = len(css) if end < 0 else end + 2
+            continue
+        if c in "\"'":
+            i += 1
+            while i < len(css) and css[i] not in (c, "\n"):
+                i += 2 if css[i] == "\\" else 1
+        elif c == "\\":
+            i += 1
+        elif c == "(" and css[i - 3:i].lower() == "url" and css[i + 1:].lstrip()[:1] not in ('"', "'"):
+            end = css.find(")", i)
+            i = len(css) if end < 0 else end
+        elif c in "{([":
+            if c == "{" and len(stack) == 1:
+                found.append(css[start:i].strip())
+            stack.append({"{": "}", "(": ")", "[": "]"}[c])
+        elif stack and c == stack[-1]:
+            stack.pop()
+        if c in "{};":
+            start = i + 1
+        i += 1
+    return " | ".join(found)
+
+for kind, cases in (("bad", BAD), ("good", GOOD)):
+    failed = []
+    for name, css in cases.items():
+        open("brk/s/bad.css", "w").write(css)
+        run = subprocess.run([sys.executable, "-I", "-B", gen, "--root", "brk", "--list", "brk/list", "--out", "brk/out.css", "--extra", extra, "--quiet"],
+                             capture_output=True, text=True)
+        rules = top_rules(open("brk/out.css").read()) if run.returncode == 0 else run.stderr
+        if ".good:not(#dsmdark)" not in rules or ".x-window:not(.x-window-maximized)" not in rules or "v-spin-wrapper-masking" not in rules:
+            failed.append(name)
+        elif kind == "good" and (run.stderr or ":not(#dsmdark){" not in open("brk/out.css").read().split("/* s/good.css")[0]):
+            failed.append(name + " lost")
+    print(kind, len(cases), "failed:", ", ".join(failed) or "none")
+PY
+t "hand-written rules survive" "$(python3 -I broken.py "${DARKGEN:-$ROOT/src/lib/darkgen.py}" "$ROOT/src/share/extra.css" | tr '\n' ';')" "bad 17 failed: none;good 6 failed: none;"
 
 echo "== Window border"
 dark_only() { sed '/^@media/,$!d' "$1" | grep -c 'data-dsm-window-border'; }
