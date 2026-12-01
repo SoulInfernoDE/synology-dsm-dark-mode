@@ -219,6 +219,8 @@ BAD = {
 }
 GOOD = {
     "string": '.a{--x:"}";color:#333}', "escape": ".a\\}b{color:#333}", "data url": ".a{background:#fff url(data:image/png;base64,AA==)}",
+    "SecureSignIn": r'.a{background-image:url("assets/a.png?v=syno_md5(\"~@/b.png\")");color:#333}',
+    "single quotes": r".a{background:#fff url('a.png?v=(\'b\')')}", "quoted parenthesis": '.a{background:#fff url("a(1).png")}',
     "media": "@media (min-width:1px){.a{color:#333}}", "attribute": '.a[b="]{"]{color:#333}', "escaped quote": '.a{--x:"\\"#fff";color:#333}',
 }
 
@@ -263,8 +265,11 @@ for kind, cases in (("bad", BAD), ("good", GOOD)):
         elif kind == "good" and (run.stderr or ":not(#dsmdark){" not in open("brk/out.css").read().split("/* s/good.css")[0]):
             failed.append(name + " lost")
     print(kind, len(cases), "failed:", ", ".join(failed) or "none")
+open("brk/s/bad.css", "w").write(GOOD["SecureSignIn"])
+subprocess.run([sys.executable, "-I", "-B", gen, "--root", "brk", "--list", "brk/list", "--out", "brk/out.css", "--quiet"])
+print([l for l in open("brk/out.css").read().splitlines() if l.startswith(".a:")])
 PY
-t "hand-written rules survive" "$(python3 -I broken.py "${DARKGEN:-$ROOT/src/lib/darkgen.py}" "$ROOT/src/share/extra.css" | tr '\n' ';')" "bad 17 failed: none;good 6 failed: none;"
+t "hand-written rules survive" "$(python3 -I broken.py "${DARKGEN:-$ROOT/src/lib/darkgen.py}" "$ROOT/src/share/extra.css" | tr '\n' ';')" "bad 17 failed: none;good 9 failed: none;['.a:not(#dsmdark){background-image:url(\"../../../s/assets/a.png\");color:#d5d5d5}'];"
 
 echo "== Window border"
 dark_only() { sed '/^@media/,$!d' "$1" | grep -c 'data-dsm-window-border'; }

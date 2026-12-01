@@ -358,7 +358,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
 
     function darken(value, role) {
       value = value.replace(/var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)/g, (m, name) => resolveVar(name, []) || m);
-      return value.split(/(url\([^)]*\))/i).map(part => (/^url\(/i.test(part) ? part
+      return value.split(/(url\((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\))/i).map(part => (/^url\(/i.test(part) ? part
         : part.replace(COLOR, c => P.transform(c, role)))).join("");
     }
 

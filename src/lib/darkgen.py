@@ -492,7 +492,9 @@ BORDER_SHORTHANDS = {
     "border-left": "border-left-color", "outline": "outline-color",
 }
 SHADOW_PROPS = {"box-shadow", "text-shadow", "-webkit-box-shadow"}
-URL_RE = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I)
+# A quoted url may hold escaped quotes and parentheses (SecureSignIn:
+# url("a.png?v=syno_md5(\"b.png\")")).
+URL_RE = re.compile(r"""url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^"')][^)]*?)?)\s*\)""", re.I | re.S)
 IMAGE_RE = re.compile(r"url\(|(?:-[a-z]+-)?(?:repeating-)?(?:linear|radial|conic)-gradient\(|-webkit-gradient\(", re.I)
 VAR_RE = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)")
 KEYWORD_COLORS = {"transparent", "currentcolor", "inherit", "initial", "unset", "revert", "none"}
@@ -568,17 +570,15 @@ def transform_colors(value, role, ctx):
             return lit if lit else m.group(0)
         value = VAR_RE.sub(sub_var, value)
     # Keep url(...) contents untouched.
-    pieces = re.split(r"(url\([^)]*\))", value, flags=re.I)
-    out = []
-    for p in pieces:
-        if p.lower().startswith("url("):
-            out.append(p)
-            continue
+    out, pos = [], 0
 
-        def sub(m):
-            c = parse_color(m.group(0))
-            return format_color(*transform(c, role)) if c else m.group(0)
-        out.append(COLOR_RE.sub(sub, p))
+    def sub(m):
+        c = parse_color(m.group(0))
+        return format_color(*transform(c, role)) if c else m.group(0)
+    for m in URL_RE.finditer(value):
+        out += [COLOR_RE.sub(sub, value[pos:m.start()]), m.group(0)]
+        pos = m.end()
+    out.append(COLOR_RE.sub(sub, value[pos:]))
     return "".join(out)
 
 
@@ -679,16 +679,16 @@ class Images:
 
 def absolutize_urls(value, base_dir, images=None):
     def sub(m):
-        url = m.group(2).strip()
+        url = next((g for g in m.groups() if g is not None), "").strip()
         if re.match(r"^(?:[a-z][a-z0-9+.-]*:|/|#)", url, re.I):
             return m.group(0)
-        clean = url.split("?", 1)[0].split("#", 1)[0]
+        clean = re.sub(r"\\([^0-9a-fA-F\r\n])", r"\1", url.split("?", 1)[0].split("#", 1)[0])
         full = os.path.normpath(os.path.join(base_dir, clean)).replace(os.sep, "/").lstrip("/")
         dark = images.variant(full) if images else None
         if dark:
             return 'url("%s/%s")' % (IMG_DIR, dark)
         # Relative to the generated file, so DSM behind a path prefix still works.
-        return 'url("%s%s")' % (OWN_PREFIX, full.replace('"', "%22"))
+        return 'url("%s%s")' % (OWN_PREFIX, full.replace("\\", "%5C").replace('"', "%22"))
     return URL_RE.sub(sub, value)
 
 
@@ -824,9 +824,9 @@ class Generator:
         self._walk(strip_comments(css), base_dir, out, 0)
 
     def _emit(self, out, rule):
-        # All stylesheets end up in one file. A browser ends an open bracket or
-        # string of a broken stylesheet with that stylesheet, but here it would
-        # swallow every rule that follows, up to the hand-written ones.
+        # All stylesheets end up in one file. An open bracket or string, from a
+        # broken stylesheet or from a mistake of this generator, would swallow
+        # every rule that follows, up to the hand-written ones.
         if is_balanced(rule):
             out.append(rule)
         else:
@@ -1004,7 +1004,7 @@ def main(argv=None):
             sys.stderr.write("darkgen: skipped %s: %s: %s\n" % (p, type(e).__name__, e))
             continue
         if gen.stats["broken"] > broken:
-            sys.stderr.write("darkgen: left out %d broken rules of %s\n" % (gen.stats["broken"] - broken, p))
+            sys.stderr.write("darkgen: left out %d unbalanced rules of %s\n" % (gen.stats["broken"] - broken, p))
         if chunk:
             body.append("/* %s */\n%s" % (p.replace("*/", ""), "\n".join(chunk)))
         gen.stats["files"] += 1

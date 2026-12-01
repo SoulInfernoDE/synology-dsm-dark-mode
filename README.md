@@ -122,10 +122,14 @@ stylesheets compared in Firefox with and without the theme (no difference).
 Since 1.0.6 (DSM 7.4.1, Firefox and Chromium): window border switched on with
 the mouse and its color chosen and canceled in the browsers' own color dialogs,
 on windows, wizards and message boxes, not on menus and maximized windows, kept
-after a reload, off in light mode; in Firefox also as a normal user. Broken CSS
-of another package is left out of the theme and named in the log; measured frame
-by frame in Chromium: no flash while Control Panel switches pages, with and
-without such a package.
+after a reload, off in light mode; in Firefox also as a normal user. Rules with
+an open bracket or string are left out and their file is named in the log.
+
+Since 1.0.7 (DSM 7.4.1): image addresses with escaped quotes, as in the CSS of
+Secure SignIn, are read correctly. Before, they could disable the last rules of
+the theme (window border, loading mask). Checked with all 97 stylesheets of DSM:
+no rule is left out, and only the 42 affected ones changed. Colors, backgrounds,
+borders and shadows of 5885 elements are the same as with 1.0.6, light and dark.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

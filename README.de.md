@@ -134,10 +134,15 @@ Seit 1.0.6 (DSM 7.4.1, Firefox und Chromium): Fensterrahmen mit der Maus
 eingeschaltet und seine Farbe in den Farbdialogen der Browser gewählt und
 abgebrochen, an Fenstern, Assistenten und Meldungen, nicht an Menüs und
 maximierten Fenstern, bleibt nach dem Neuladen erhalten, im hellen Design aus;
-in Firefox auch als normaler Benutzer. Fehlerhaftes CSS eines anderen Pakets
-bleibt außen vor und wird im Protokoll genannt; Bild für Bild in Chromium
-gemessen: kein Aufblitzen beim Seitenwechsel in der Systemsteuerung, mit und
-ohne solch ein Paket.
+in Firefox auch als normaler Benutzer. Regeln mit offener Klammer oder
+Zeichenkette bleiben außen vor, das Protokoll nennt ihre Datei.
+
+Seit 1.0.7 (DSM 7.4.1): Bildadressen mit maskierten Anführungszeichen, wie im
+CSS von Secure SignIn, werden richtig gelesen. Vorher konnten sie die letzten
+Regeln des Designs abschalten (Fensterrahmen, Lademaske). Geprüft mit allen 97
+Stylesheets von DSM: Keine Regel entfällt, und nur die 42 betroffenen haben sich
+geändert. Farben, Hintergründe, Rahmen und Schatten von 5885 Elementen sind
+gleich wie mit 1.0.6, hell und dunkel.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
