@@ -151,6 +151,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 CLOSE_ALL = """
 SYNO.SDS.AppMgr.each(inst => { try { if (inst.window) inst.window.close(); } catch (e) {} });
+// Vue windows (Control Panel) are not in inst.window; the widgets stay.
+document.querySelectorAll('.v-window:not(.v-widget-window) .window-tool-close').forEach(e => e.click());
 return true;
 """
 

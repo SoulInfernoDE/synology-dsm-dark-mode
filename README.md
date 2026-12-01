@@ -27,7 +27,7 @@ package (no root, no changes to system files, survives DSM updates).
 
 | Resource Monitor | Appearance menu in the taskbar |
 | --- | --- |
-| ![Resource Monitor in dark mode](docs/screenshots/resource-monitor-en.png) | ![Appearance menu with Automatic, Light and Dark](docs/screenshots/appearance-menu-en.png) |
+| ![Resource Monitor in dark mode](docs/screenshots/resource-monitor-en.png) | ![Appearance menu with Automatic, Light and Dark and the window border](docs/screenshots/appearance-menu-en.png) |
 
 ## How it works
 
@@ -119,10 +119,10 @@ offline.
 Since 1.0.5 (DSM 7.4.1): border widths and styles of 2951 selectors from DSM's
 stylesheets compared in Firefox with and without the theme (no difference).
 
-Since 1.0.6 (DSM 7.4.1, Firefox): window border switched on and off with the
-mouse as an administrator and as a normal user, on windows, wizards and message
-boxes, not on menus and maximized windows, kept after a reload, off in light
-mode.
+Since 1.0.6 (DSM 7.4.1, Firefox and Chromium): window border switched on with
+the mouse and its color chosen and canceled in the browsers' own color dialogs,
+on windows, wizards and message boxes, not on menus and maximized windows, kept
+after a reload, off in light mode; in Firefox also as a normal user.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

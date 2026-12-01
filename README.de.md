@@ -29,7 +29,7 @@ DSM-Updates).
 
 | Ressourcen-Monitor | Darstellungsmenü in der Taskleiste |
 | --- | --- |
-| ![Ressourcen-Monitor im dunklen Design](docs/screenshots/resource-monitor-de.png) | ![Darstellungsmenü mit Automatisch, Hell und Dunkel](docs/screenshots/appearance-menu-de.png) |
+| ![Ressourcen-Monitor im dunklen Design](docs/screenshots/resource-monitor-de.png) | ![Darstellungsmenü mit Automatisch, Hell und Dunkel und dem Fensterrahmen](docs/screenshots/appearance-menu-de.png) |
 
 ## Funktionsweise
 
@@ -130,10 +130,11 @@ offline.
 Seit 1.0.5 (DSM 7.4.1): Rahmenbreiten und -arten von 2951 Selektoren aus DSMs
 Stylesheets in Firefox mit und ohne Design verglichen (kein Unterschied).
 
-Seit 1.0.6 (DSM 7.4.1, Firefox): Fensterrahmen als Administrator und als
-normaler Benutzer mit der Maus ein- und ausgeschaltet, an Fenstern, Assistenten
-und Meldungen, nicht an Menüs und maximierten Fenstern, bleibt nach dem Neuladen
-erhalten, im hellen Design aus.
+Seit 1.0.6 (DSM 7.4.1, Firefox und Chromium): Fensterrahmen mit der Maus
+eingeschaltet und seine Farbe in den Farbdialogen der Browser gewählt und
+abgebrochen, an Fenstern, Assistenten und Meldungen, nicht an Menüs und
+maximierten Fenstern, bleibt nach dem Neuladen erhalten, im hellen Design aus;
+in Firefox auch als normaler Benutzer.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
