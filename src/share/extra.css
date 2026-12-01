@@ -39,3 +39,18 @@ img.dsmdark-icon-plate {
 .v-spin-wrapper-masking[style*="background-color: rgba(255, 255, 255"] {
   background-color: rgba(30, 30, 30, 0.6) !important;
 }
+
+/* Optional border around windows and dialogs (chosen in the taskbar menu, see
+   WindowBorder in DarkMode.core.js). An outline takes no space and leaves DSM's
+   shadow alone. 2px are 0.53 mm: browsers round "0.5mm" down to 1px on common
+   screens. Maximized windows fill the desktop and need none. */
+:root[data-dsm-window-border] .x-window:not(.x-window-maximized),
+:root[data-dsm-window-border] .v-window {
+  outline: 2px solid var(--dsm-dark-window-border, #6f7f8f);
+}
+
+/* Vue windows have no class for "maximized", only the button changes. A rule
+   of its own: a browser without :has() drops the whole rule. */
+:root[data-dsm-window-border] .v-window:has(.window-tool-restore) {
+  outline: none;
+}

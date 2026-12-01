@@ -14,6 +14,9 @@ package (no root, no changes to system files, survives DSM updates).
   page load), **Light** or **Dark** – chosen per DSM user from a tray button in
   the taskbar. The choice is stored in the user's DSM settings, so it follows
   the user to every browser.
+- Optional **border around windows and dialogs** in a color of your choice, so
+  dark windows stand out from a dark wallpaper (off by default, per user, in the
+  same menu; only in the dark theme).
 - Charts (ECharts, e.g. Resource Monitor) are themed through their own color
   options, not with an inverting filter: series colors stay as they are.
 - Package icons in Package Center stay as their authors drew them. Icons that
@@ -110,10 +113,16 @@ stylesheet, build when the start page is not reachable (reverse proxy).
 Since 1.0.4 (DSM 7.4.1): changed DSM ports and HTTPS redirect, an administrator
 and two normal users at the same time (separate choices, sessions, 60 parallel
 checks), CSRF protection on and off. `tests/run.sh` covers port detection, the
-request handler, the border rules and the image codec offline.
+request handler, the border rules, the window border and the image codec
+offline.
 
 Since 1.0.5 (DSM 7.4.1): border widths and styles of 2951 selectors from DSM's
 stylesheets compared in Firefox with and without the theme (no difference).
+
+Since 1.0.6 (DSM 7.4.1, Firefox): window border switched on and off with the
+mouse as an administrator and as a normal user, on windows, wizards and message
+boxes, not on menus and maximized windows, kept after a reload, off in light
+mode.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

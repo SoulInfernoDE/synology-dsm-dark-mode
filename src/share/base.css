@@ -24,3 +24,27 @@
   margin-top: 8px;
   opacity: 0.8;
 }
+.sds-darkmode-panel .sds-darkmode-separator {
+  margin: 8px 0;
+  border-top: 1px solid rgba(128, 128, 128, 0.25);
+}
+.sds-darkmode-panel .sds-darkmode-color label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 0 28px;
+  cursor: pointer;
+}
+.sds-darkmode-panel .sds-darkmode-color input {
+  flex: none;
+  width: 36px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sds-darkmode-panel .sds-darkmode-color.is-disabled label {
+  opacity: 0.4;
+  cursor: default;
+}

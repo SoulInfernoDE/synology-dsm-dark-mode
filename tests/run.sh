@@ -1,8 +1,8 @@
 #!/bin/bash
 # Offline tests of the parts that run on the NAS: DSM port detection, the
 # rebuild request handler (regen.cgi, also with many users at once), the border
-# rules of the generator and the image codec. Requirements: bash, python3; dash,
-# busybox and node optional.
+# rules of the generator, the window border and the image codec. Requirements:
+# bash, python3; dash, busybox and node optional.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
@@ -197,6 +197,48 @@ console.log([borderColor("var(--a-border__b)"), borderColor("var(--w) solid var(
   borderVariable("--x-border", "none"), borderVariable("--x-border", "var(--y)")].join(" | "));
 JS
   t "the same rules in the browser" "$(node borders.js "$ROOT/src/ui/DarkMode.core.js")" "var(--a-border__b--dsmdark-color, #c6d4e0) | var(--c) | #c6d4e0 | rgba(0, 0, 0, 0) | var(--c, rgba(1, 2, 3, .5)) | currentcolor | #fff |  | currentcolor | var(--y--dsmdark-color, var(--y))"
+fi
+
+echo "== Window border"
+dark_only() { sed '/^@media/,$!d' "$1" | grep -c 'data-dsm-window-border'; }
+t "border rules inside the dark block only" "$(dark_only gen/out.css) $(grep -c 'data-dsm-window-border' gen/out.css) $(grep -c 'data-dsm-window-border' "$ROOT/src/share/base.css")" "3 3 0"
+# DSM only hands texts to the desktop that are listed in preloadTexts.
+t "texts in the catalogs and preloaded" "$(for k in enable color; do
+  for f in enu ger; do sed -n '/^\[border\]/,/^\[/p' "$ROOT/src/ui/texts/$f/strings" | grep -c "^$k="; done
+  grep -c "\"border:$k\"" "$ROOT/src/ui/config"
+done | tr '\n' ' ')" "1 1 1 1 1 1 "
+if command -v node >/dev/null; then
+  cat >window.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const from = src.indexOf("SYNO.SDS.DarkMode.WindowBorder = (function");
+const code = src.slice(from, src.indexOf("// ------", from));
+function page(stored) {
+  const style = {}, attrs = new Set(), saved = [];
+  const SYNO = { SDS: { DarkMode: { APP: "app" }, UserSettings: {
+    getProperty: (app, key) => stored[key],
+    setProperty: (app, key, value) => { stored[key] = value; saved.push(key + "=" + value); }
+  } } };
+  const document = { documentElement: { style: { setProperty: (k, v) => { style[k] = v; } },
+    toggleAttribute: (k, on) => { on ? attrs.add(k) : attrs.delete(k); } } };
+  new Function("SYNO", "document", code)(SYNO, document);
+  const border = SYNO.SDS.DarkMode.WindowBorder;
+  border.init();
+  const look = () => (attrs.size ? "on" : "off") + " " + style["--dsm-dark-window-border"];
+  return { border, look, saved };
+}
+const out = [page({}).look(), page({ windowBorder: "on", windowBorderColor: "#AABBCC" }).look()];
+for (const bad of ["red", "#fff", "#12345g", "#123456;}", "url(x)", 5, null, {}]) out.push(page({ windowBorderColor: bad }).look());
+const p = page({});
+p.border.setEnabled(true);
+p.border.setColor("#112233", false);
+out.push(p.look(), p.saved.join(","));
+p.border.setColor("#112233", true);
+p.border.setEnabled(false);
+out.push(p.look(), p.saved.join(","));
+console.log(out.join(" | "));
+JS
+  d="off #6f7f8f"
+  t "choice, color check, saving" "$(node window.js "$ROOT/src/ui/DarkMode.core.js")" "$d | on #aabbcc | $d | $d | $d | $d | $d | $d | $d | $d | on #112233 | windowBorder=on | off #112233 | windowBorder=on,windowBorderColor=#112233,windowBorder=off"
 fi
 
 echo "== Image codec"

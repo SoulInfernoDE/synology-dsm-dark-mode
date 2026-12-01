@@ -10,3 +10,7 @@ desc="Farbschema von DSM für Ihr Konto:"
 auto="Automatisch (wie das System)"
 light="Hell"
 dark="Dunkel"
+
+[border]
+enable="Rahmen um Fenster (dunkel)"
+color="Farbe des Rahmens"

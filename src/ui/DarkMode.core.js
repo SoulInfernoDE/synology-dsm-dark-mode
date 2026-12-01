@@ -898,6 +898,57 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   })();
 
   // --------------------------------------------------------------------------
+  // Border around windows and dialogs (per user, off by default)
+  // --------------------------------------------------------------------------
+
+  // Sets dark windows off from a dark wallpaper. The rules are in extra.css,
+  // inside the dark block, so they follow Automatic/Light/Dark; this only marks
+  // the page and hands over the color.
+  SYNO.SDS.DarkMode.WindowBorder = (function () {
+    const DM = SYNO.SDS.DarkMode;
+    const DEFAULT_COLOR = "#6f7f8f";
+    let enabled = false;
+    let color = DEFAULT_COLOR;
+
+    // "#rrggbb", or the default: the value ends up in a style.
+    function validColor(value) {
+      return /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : DEFAULT_COLOR;
+    }
+
+    function apply() {
+      const root = document.documentElement;
+      root.style.setProperty("--dsm-dark-window-border", color);
+      root.toggleAttribute("data-dsm-window-border", enabled);
+    }
+
+    function save(key, value) {
+      SYNO.SDS.UserSettings.setProperty(DM.APP, key, value);
+      SYNO.SDS.UserSettings.syncSave && SYNO.SDS.UserSettings.syncSave();
+    }
+
+    return {
+      init() {
+        enabled = SYNO.SDS.UserSettings.getProperty(DM.APP, "windowBorder") === "on";
+        color = validColor(SYNO.SDS.UserSettings.getProperty(DM.APP, "windowBorderColor"));
+        apply();
+      },
+      isEnabled: () => enabled,
+      getColor: () => color,
+      setEnabled(next) {
+        enabled = !!next;
+        apply();
+        save("windowBorder", enabled ? "on" : "off");
+      },
+      // "store" is false while the user is still choosing (live preview).
+      setColor(next, store) {
+        color = validColor(next);
+        apply();
+        if (store) save("windowBorderColor", color);
+      }
+    };
+  })();
+
+  // --------------------------------------------------------------------------
   // App instance and taskbar tray
   // --------------------------------------------------------------------------
 
@@ -914,6 +965,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       SYNO.SDS.DarkMode.Tray.prototype.jsConfig = entry.config;
     }
     SYNO.SDS.DarkMode.Theme.init();
+    SYNO.SDS.DarkMode.WindowBorder.init();
     // A single object: DSM calls instance.trayItem.open() when the app is
     // started again.
     instance.trayItem = new SYNO.SDS.DarkMode.Tray({ appInstance: instance });
@@ -949,6 +1001,30 @@ if (!SYNO.SDS.DarkMode.start) (function () {
           check: (radio, checked) => { if (checked) SYNO.SDS.DarkMode.Theme.setMode(value); }
         }
       }));
+      const Border = SYNO.SDS.DarkMode.WindowBorder;
+      this.border = new SYNO.ux.Checkbox({
+        boxLabel: T("border", "enable"),
+        checked: Border.isEnabled(),
+        listeners: {
+          check: (box, checked) => {
+            Border.setEnabled(checked);
+            this.refreshColor();
+          }
+        }
+      });
+      this.borderColor = new Ext.BoxComponent({
+        cls: "sds-darkmode-color",
+        html: "<label><input type=\"color\"><span>" + Ext.util.Format.htmlEncode(T("border", "color")) + "</span></label>",
+        listeners: {
+          afterrender: () => {
+            const input = this.colorInput();
+            input.value = Border.getColor();
+            input.addEventListener("input", () => Border.setColor(input.value, false));
+            input.addEventListener("change", () => Border.setColor(input.value, true));
+            this.refreshColor();
+          }
+        }
+      });
       this.callParent([Ext.apply({
         title: T("app", "title"),
         cls: "sds-darkmode-panel",
@@ -956,10 +1032,22 @@ if (!SYNO.SDS.DarkMode.start) (function () {
         autoHeight: true,
         padding: "8px 16px 12px",
         items: [{ xtype: "syno_displayfield", value: T("panel", "desc"), cls: "sds-darkmode-desc" }]
-          .concat(this.radios, [this.status = new SYNO.ux.DisplayField({ hidden: true, cls: "sds-darkmode-status" })])
+          .concat(this.radios, [{ xtype: "box", cls: "sds-darkmode-separator" }, this.border, this.borderColor, this.status = new SYNO.ux.DisplayField({ hidden: true, cls: "sds-darkmode-status" })])
       }, config)]);
       this.on("beforeshow", this.refreshStatus, this);
       SYNO.SDS.DarkMode.Theme.onChange(() => this.refreshStatus());
+    },
+
+    colorInput: function () {
+      return this.borderColor.el.dom.querySelector("input");
+    },
+
+    // The color can only be chosen while the border is on.
+    refreshColor: function () {
+      if (!this.borderColor.rendered) return;
+      const enabled = SYNO.SDS.DarkMode.WindowBorder.isEnabled();
+      this.colorInput().disabled = !enabled;
+      this.borderColor.el[enabled ? "removeClass" : "addClass"]("is-disabled");
     },
 
     // Explains why DSM stays light while the stylesheet is missing.

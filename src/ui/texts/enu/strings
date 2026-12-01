@@ -10,3 +10,7 @@ desc="Color scheme of DSM for your account:"
 auto="Automatic (like the system)"
 light="Light"
 dark="Dark"
+
+[border]
+enable="Border around windows (dark)"
+color="Color of the border"

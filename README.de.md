@@ -15,6 +15,9 @@ DSM-Updates).
   beim Laden), **Hell** oder **Dunkel** – pro DSM-Benutzer über ein Symbol in
   der Taskleiste wählbar. Die Wahl wird in den DSM-Einstellungen des Benutzers
   gespeichert und gilt damit in jedem Browser.
+- Auf Wunsch ein **Rahmen um Fenster und Dialoge** in einer Farbe Ihrer Wahl,
+  damit sich dunkle Fenster von einem dunklen Hintergrund abheben (ab Werk aus,
+  pro Benutzer, im selben Menü; nur im dunklen Design).
 - Diagramme (ECharts, z. B. Ressourcen-Monitor) werden über ihre eigenen
   Farboptionen eingefärbt, nicht mit einem Invertierungsfilter: Die Farben der
   Datenreihen bleiben erhalten.
@@ -121,10 +124,16 @@ Proxy).
 Seit 1.0.4 (DSM 7.4.1): geänderte DSM-Ports und HTTPS-Weiterleitung, ein
 Administrator und zwei normale Benutzer gleichzeitig (getrennte Wahl, Sitzungen,
 60 parallele Prüfungen), CSRF-Schutz an und aus. `tests/run.sh` prüft
-Porterkennung, Anfragebearbeitung, Rahmenregeln und Bild-Codec offline.
+Porterkennung, Anfragebearbeitung, Rahmenregeln, Fensterrahmen und Bild-Codec
+offline.
 
 Seit 1.0.5 (DSM 7.4.1): Rahmenbreiten und -arten von 2951 Selektoren aus DSMs
 Stylesheets in Firefox mit und ohne Design verglichen (kein Unterschied).
+
+Seit 1.0.6 (DSM 7.4.1, Firefox): Fensterrahmen als Administrator und als
+normaler Benutzer mit der Maus ein- und ausgeschaltet, an Fenstern, Assistenten
+und Meldungen, nicht an Menüs und maximierten Fenstern, bleibt nach dem Neuladen
+erhalten, im hellen Design aus.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
