@@ -2,7 +2,9 @@
 
 <p align="center"><img src="assets/icon.svg" width="128" alt="Logo von Dark Mode für DSM"></p>
 
-[English version](README.md)
+<p align="center">
+  <a href="README.md">English version</a>
+</p>
 
 Ein echtes dunkles Design für den Desktop von Synology DSM 7, ausgeliefert als
 normales DSM-Paket (ohne Root, ohne Änderungen an Systemdateien, übersteht

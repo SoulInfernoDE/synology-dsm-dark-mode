@@ -2,7 +2,9 @@
 
 <p align="center"><img src="assets/icon.svg" width="128" alt="Dark Mode for DSM logo"></p>
 
-[Deutsche Fassung](README.de.md)
+<p align="center">
+  <a href="README.de.md">Deutsche Fassung</a>
+</p>
 
 A real dark theme for the Synology DSM 7 desktop, delivered as a normal DSM
 package (no root, no changes to system files, survives DSM updates).
