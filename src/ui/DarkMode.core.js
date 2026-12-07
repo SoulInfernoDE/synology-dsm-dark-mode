@@ -265,10 +265,69 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       };
     }
 
+    // DSM 6 draws its charts with Flotr and passes the grid colors with every
+    // draw call; live charts redraw every few seconds.
+    const FLOTR_GRID = { backgroundColor: "bg", color: "border", tickColor: "border" };
+
+    function darkFlotr(options) {
+      if (!options || typeof options !== "object" || !options.grid) return options;
+      const grid = Object.assign({}, options.grid);
+      for (const key of Object.keys(FLOTR_GRID)) {
+        if (typeof grid[key] === "string") grid[key] = P.transform(grid[key], FLOTR_GRID[key]);
+      }
+      return Object.assign({}, options, { grid: grid });
+    }
+
+    // Log Center brings its own copy of Flotr under another name.
+    const FLOTR_NAMES = ["Flotr", "LogCenterFlotr"];
+
+    function hookFlotrObject(flotr) {
+      if (!flotr || typeof flotr.draw !== "function" || flotr.__dsmDarkHooked) return;
+      flotr.__dsmDarkHooked = true;
+      const draw = flotr.draw;
+      flotr.draw = function () {
+        const args = Array.prototype.slice.call(arguments);
+        if (dark) args[2] = darkFlotr(args[2]);
+        return draw.apply(this, args);
+      };
+    }
+
+    function hookFlotr() {
+      for (const name of FLOTR_NAMES) hookFlotrObject(window[name]);
+    }
+
+    // Apps define their Flotr copy when DSM loads them, not always through a
+    // script element. Watch the global names, so each copy is hooked before
+    // its first use.
+    for (const name of FLOTR_NAMES) {
+      if (name in window) continue;
+      let value;
+      Object.defineProperty(window, name, {
+        configurable: true,
+        get() {
+          hookFlotrObject(value);
+          return value;
+        },
+        set(next) {
+          value = next;
+        }
+      });
+    }
+
+    // DSM loads chart libraries with the apps that need them.
+    new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.tagName === "SCRIPT") node.addEventListener("load", () => { hookInit(); hookFlotr(); });
+        }
+      }
+    }).observe(document.head, { childList: true });
+
     return {
       setDark(value) {
         dark = value;
         hookInit();
+        hookFlotr();
         each(chart => { patch(chart); apply(chart); });
       }
     };
@@ -715,10 +774,13 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     }
 
     // Build state on the NAS: "running", "ok", "failed" or "unknown".
+    let logFile = null;  // reported by the NAS since 1.0.8
+
     async function buildState() {
       try {
         const res = await fetch(DM.BASE + "status.json?_=" + Date.now(), { credentials: "same-origin" });
         const info = await res.json();
+        if (typeof info.log === "string" && /^\/[\w@./-]+$/.test(info.log)) logFile = info.log;
         // A build that was killed (package update) leaves "running" behind.
         if (info.state === "running" && Date.now() / 1000 - info.time > 30 * 60) return "failed";
         return info.state || "unknown";
@@ -752,11 +814,27 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     }
 
     // Stylesheets the desktop loaded, as paths relative to the DSM web root.
+    // DSM 6 loads the stylesheets of its apps through @import rules in <style>
+    // elements, so imported sheets count as well, in document order.
     function loadedSheets() {
       const list = [];
-      for (const link of document.querySelectorAll('link[rel="stylesheet"][href]')) {
-        const href = link.getAttribute("href").replace(/^[a-z]+:\/\/[^/]+/i, "").replace(/^(\.?\/)+/, "");
-        if (href.indexOf(DM.BASE) !== 0) list.push(href);
+      const add = url => {
+        const href = url.replace(/^[a-z]+:\/\/[^/]+/i, "").replace(/^(\.?\/)+/, "");
+        if (href && href.indexOf(DM.BASE) !== 0 && list.indexOf(href) < 0) list.push(href);
+      };
+      const imports = (sheet, depth) => {
+        let rules = [];
+        try { rules = sheet.cssRules; } catch (e) { /* other origin */ }
+        for (const rule of rules) {
+          if (rule.type !== CSSRule.IMPORT_RULE || !rule.href) continue;
+          add(new URL(rule.href, sheet.href || document.baseURI).href);
+          if (rule.styleSheet && depth < 4) imports(rule.styleSheet, depth + 1);
+        }
+      };
+      for (const sheet of document.styleSheets) {
+        const node = sheet.ownerNode;
+        if (node && node.tagName === "LINK" && node.getAttribute("href")) add(node.getAttribute("href"));
+        imports(sheet, 0);
       }
       return list;
     }
@@ -892,6 +970,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       isDark: () => isDark() && ready(),
       ready: ready,
       buildState: buildState,
+      logFile: () => logFile,
       checkFresh: checkFresh,
       onChange: fn => listeners.push(fn)
     };
@@ -979,6 +1058,13 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     initPanel: function () {
       return new SYNO.SDS.DarkMode.Panel({ module: this });
     },
+    constructor: function () {
+      this.callParent(arguments);
+      // DSM 7 hides the taskbar button once it exists (getTrayButton) and then
+      // calls onButtonReady. DSM 6 creates the hidden button right away and
+      // never calls it.
+      if (!this.getTrayButton && this.taskButton) this.onButtonReady(this.taskButton);
+    },
     onButtonReady: function (button) {
       button.show();
       const update = dark => button.setIconClass("sds-tray-item-darkmode " + (dark ? "is-dark" : "is-light"));
@@ -1063,7 +1149,8 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       if (state === "ok") Theme.checkFresh();
       const key = state === "failed" ? "failed" : "preparing";
       const pkg = SYNO.SDS.DarkMode.BASE.replace(/\/$/, "").split("/").pop();
-      this.status.setValue(String.format(_TT(SYNO.SDS.DarkMode.APP, "panel", key), "/var/packages/" + pkg + "/var/regen.log"));
+      const log = Theme.logFile() || "/var/packages/" + pkg + "/var/regen.log";
+      this.status.setValue(String.format(_TT(SYNO.SDS.DarkMode.APP, "panel", key), log));
       this.status.show();
       if (this.rendered) this.doLayout();
     }

@@ -3,8 +3,13 @@
 # (webman/3rdparty/DarkMode) and loads its style.css; stopping the package
 # turns the dark theme off.
 
-TARGET="${SYNOPKG_PKGDEST:-/var/packages/DarkMode/target}"
-VAR="${SYNOPKG_PKGVAR:-/var/packages/DarkMode/var}"
+PKG="${SYNOPKG_PKGNAME:-DarkMode}"
+TARGET="${SYNOPKG_PKGDEST:-/var/packages/${PKG}/target}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/${PKG}/var}"
+# DSM 6 has no var folder for packages; it keeps etc across updates as well.
+if [ -z "${SYNOPKG_PKGVAR:-}" ] && [ ! -d "$VAR" ] && [ -d "/var/packages/${PKG}/etc" ]; then
+  VAR="/var/packages/${PKG}/etc"
+fi
 FLAG="$VAR/enabled"
 
 case "$1" in

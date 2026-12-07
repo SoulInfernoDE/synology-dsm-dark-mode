@@ -6,8 +6,9 @@
   <a href="README.de.md">Deutsche Fassung</a>
 </p>
 
-A real dark theme for the Synology DSM 7 desktop, delivered as a normal DSM
-package (no root, no changes to system files, survives DSM updates).
+A real dark theme for the Synology DSM 7 desktop (and DSM 6.2.4), delivered as
+a normal DSM package (no root, no changes to system files, survives DSM
+updates).
 
 - Login page, desktop, taskbar, widgets, Control Panel, Package Center,
   File Station, Storage Manager, Resource Monitor, DSM Help, Security Advisor,
@@ -19,8 +20,9 @@ package (no root, no changes to system files, survives DSM updates).
 - Optional **border around windows and dialogs** in a color of your choice, so
   dark windows stand out from a dark wallpaper (off by default, per user, in the
   same menu; only in the dark theme).
-- Charts (ECharts, e.g. Resource Monitor) are themed through their own color
-  options, not with an inverting filter: series colors stay as they are.
+- Charts (ECharts, e.g. Resource Monitor; Flotr on DSM 6) are themed through
+  their own color options, not with an inverting filter: series colors stay as
+  they are.
 - Package icons in Package Center stay as their authors drew them. Icons that
   would largely vanish on the dark background (dark shapes without a light
   outline) get a light plate behind them.
@@ -104,6 +106,7 @@ all elements are identical to DSM without the package.
 | --- | --- |
 | 7.2.2-72806 (VirtualDSM) | all checks passed |
 | 7.4.1-90080 (VirtualDSM) | all checks passed, no code changes needed |
+| 6.2.4-25556 (VirtualDSM) | since 1.0.8, own package (see Installation) |
 
 Checks (Chromium and Firefox): generation on the NAS, login page, tray menu
 and per-user choice, contrast audit of 14 views (9 Control Panel pages,
@@ -132,6 +135,17 @@ Secure SignIn, are read correctly. Before, they could disable the last rules of
 the theme (window border, loading mask). Checked with all 97 stylesheets of DSM:
 no rule is left out, and only the 42 affected ones changed. Colors, backgrounds,
 borders and shadows of 5885 elements are the same as with 1.0.6, light and dark.
+
+Since 1.0.8 (DSM 6.2.4 and 7.4.1): the same contents run on DSM 6.2.4, which
+has only Python 2.7 and an older desktop (Ext 3). Checked on DSM 6.2.4:
+installation as the package user and with the signature check of Package
+Center, generation on the NAS, sign-in check of the rebuild request through
+DSM's Web API, contrast audit of 10 views (desktop, Control Panel, File Station,
+Package Center, Resource Monitor, Storage Manager, DSM Help, user list, Info
+Center, Log Center), tray button with all states, charts (Flotr, also the
+own copy of Log Center), checkboxes, radio buttons and tabs, window border,
+light mode. `tests/run.sh` passes with Python 3 and with Python 2.7 on DSM 6.
+On DSM 7.4.1 the tray, the theme and the charts were checked again.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 
@@ -175,29 +189,43 @@ Build the package and install it with Package Center (Manual Install):
 ./build.sh
 ```
 
-The result is `dist/DarkMode-<version>-noarch.spk` (DSM 7.0 or later, any
-model). After the start, a button with a half filled circle appears in the
-taskbar. Stopping the package turns the theme off.
+The results are `dist/DarkMode-<version>-noarch.spk` (DSM 7.0 or later) and
+`dist/DarkMode-<version>-dsm6-noarch.spk` (DSM 6.2.4), with the same contents,
+for any model. DSM 6 and DSM 7 each refuse the other's package. After the
+start, a button with a half filled circle appears in the taskbar. Stopping the
+package turns the theme off.
+
+**DSM 6: trust the publisher once.** DSM 6 installs only signed packages by
+default. The DSM 6 package of the releases is signed. In **Package Center >
+Settings > Certificate**, import [`docs/signing-key.asc`](docs/signing-key.asc)
+(also attached to every release; fingerprint
+`0CFD 9BBC 9174 BE77 8098  0AD6 9857 735D F970 DC25`) and keep the trust level
+*Synology Inc. and trusted publishers* under **Package Center > Settings >
+General**. DSM 6 then checks the signature (timestamped by Synology) when
+installing. Without importing the certificate, the trust level *Any publisher*
+works as well. With `SIGN_KEY=<fingerprint>` (and `GNUPGHOME` pointing to the
+key), `build.sh` signs the DSM 6 package itself with `tools/sign-spk.py`.
 
 The first build takes a few seconds, on slower models up to a few minutes;
 until then DSM stays light and the taskbar menu says that the theme is being
 created. If it cannot be created, the menu says so and names the log file
-(`/var/packages/<package>/var/regen.log`).
+(`/var/packages/<package>/var/regen.log`, on DSM 6 in `etc` instead of
+`var`).
 
 ## Limitations
 
 - Pages that are not part of the DSM desktop (Synology Photos, Drive,
   Office and other apps opened in their own browser tab) and content loaded
   from other servers (help articles from help.synology.com) are not themed.
-- Canvas drawings other than ECharts and colors set by scripts as inline
-  styles keep their light colors.
+- Canvas drawings other than ECharts and Flotr and colors set by scripts as
+  inline styles keep their light colors.
 - A forced choice ("Dark" with a light operating system) can show the light
   theme for a moment while the page loads.
 
 ## Development
 
 ```
-src/lib/darkgen.py      stylesheet generator (Python 3.8, standard library)
+src/lib/darkgen.py      stylesheet generator (Python 3.8 or 2.7, standard library)
 src/lib/darkimg.py      PNG/SVG classification and recoloring
 src/share/base.css      always active rules (tray button)
 src/share/extra.css     hand-written additions to the dark block
@@ -207,6 +235,7 @@ src/ui/regen.cgi        freshness check and rebuild (logged-in users)
 src/bin/darkmode-regen  rebuild script (start page or browser list -> generator)
 tools/dsm-inventory.sh  inventory of the DSM parts the package depends on
 tools/screenshots.py    README screenshots (headless Firefox, DSM_USER/DSM_PASS)
+tools/sign-spk.py       signs the DSM 6 package (GPG, Synology timestamp)
 package/                SPK control files
 ```
 

@@ -12,16 +12,20 @@ The light theme stays untouched: the whole output sits in one @media block that
 only matches in dark mode (the DSM side script switches it for "always dark" or
 "always light").
 
-Only the Python 3.8 standard library is used, so it runs on DSM itself.
+Only the standard library of Python 3.8 or 2.7 is used, so it runs on DSM
+itself (DSM 6.2 has only Python 2.7).
 
 Usage:
   darkgen.py --root /usr/syno/synoman --out style.css [--extra curated.css]
              [--list hrefs.txt | --index index.html] [--manifest manifest.json]
 """
 
+from __future__ import division
+
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
@@ -32,12 +36,40 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import darkimg  # noqa: E402
 
-GENERATOR_VERSION = 3
+# Python 2.7 (DSM 6.2) has no os.replace; rename is atomic on POSIX as well.
+replace_file = getattr(os, "replace", os.rename)
+
+
+def make_dirs(path):
+    if not os.path.isdir(path):
+        os.makedirs(path)
+
+
+_FULL = {}
+
+
+def fullmatch(regex, text):
+    """re.fullmatch, which Python 2.7 lacks: the pattern anchored at the end."""
+    pattern = getattr(regex, "pattern", regex)
+    if pattern not in _FULL:
+        _FULL[pattern] = re.compile(r"(?:%s)\Z" % pattern, getattr(regex, "flags", 0))
+    return _FULL[pattern].match(text)
+
+
+def mtime_ns(st):
+    """st_mtime_ns, which Python 2.7 lacks."""
+    return getattr(st, "st_mtime_ns", None) or int(st.st_mtime * 1000000000)
+
+
+GENERATOR_VERSION = 4
 MEDIA_AUTO = "(prefers-color-scheme: dark)"
 BOOST = ":not(#dsmdark)"
 OWN_DIR = "webman/3rdparty/DarkMode/"
 OWN_PREFIX = "../../../"  # from OWN_DIR back to the DSM web root
 IMG_DIR = "dark-img"      # recolored images, relative to the generated file
+# Light widget images of DSM 6's Ext 3 widgets that the classification leaves
+# alone (see darkimg.dark_png): checkbox and radio sprites, tab strip shadow.
+CONTROL_SPRITE_RE = re.compile(r"(?:^|/)Components/(?:checkbox|radio_button|tab_shadow)\.png\Z")
 
 # --------------------------------------------------------------------------
 # Color math (sRGB <-> OKLab / OKLCH)
@@ -142,11 +174,11 @@ def parse_color(text):
         h = t[1:]
         if len(h) in (3, 4):
             h = "".join(c * 2 for c in h)
-        if len(h) not in (6, 8) or not re.fullmatch(r"[0-9a-f]+", h):
+        if len(h) not in (6, 8) or not fullmatch(r"[0-9a-f]+", h):
             return None
         a = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a
-    m = re.fullmatch(r"(rgba?|hsla?)\((.*)\)", t)
+    m = fullmatch(r"(rgba?|hsla?)\((.*)\)", t)
     if not m:
         return None
     parts = re.split(r"\s*[,/]\s*|\s+", m.group(2).strip())
@@ -527,7 +559,7 @@ def border_color(value):
     specificity of the dark rules they would bring back borders that DSM
     removes elsewhere with "border:none".
     """
-    m = VAR_RE.fullmatch(value.strip())
+    m = fullmatch(VAR_RE, value.strip())
     if m:
         return "var(%s%s, %s)" % (m.group(1), BORDER_COLOR_SUFFIX, BORDER_FALLBACK)
     tokens = [t.strip() for t in split_top(value, " ") if t.strip()]
@@ -556,7 +588,7 @@ class Context:
             return None
         seen.add(name)
         value = self.root_vars[name].strip()
-        m = VAR_RE.fullmatch(value)
+        m = fullmatch(VAR_RE, value)
         if m:
             return self.resolve_var(m.group(1), seen) or (m.group(2) and parse_color(m.group(2)) and m.group(2))
         return value if parse_color(value) else None
@@ -593,11 +625,11 @@ class Images:
         self.done = {}
         self.stats = {"images": 0, "recolored": 0}
         if out_dir:
-            os.makedirs(out_dir, exist_ok=True)
+            make_dirs(out_dir)
             for f in os.listdir(out_dir):
                 os.remove(os.path.join(out_dir, f))
         if cache_dir:
-            os.makedirs(cache_dir, exist_ok=True)
+            make_dirs(cache_dir)
 
     def variant(self, web):
         """Return the published name of the dark variant of web path, or None."""
@@ -613,7 +645,7 @@ class Images:
         if full is None:
             return None
         self.stats["images"] += 1
-        name = hashlib.sha1(web.encode()).hexdigest()[:16] + ext
+        name = hashlib.sha1(web.encode("utf-8")).hexdigest()[:16] + ext
         cached = self._cache_path(full, ext)
         if cached and os.path.exists(cached):
             self.done[web] = self._publish(name, cached)
@@ -625,7 +657,8 @@ class Images:
             return None
         try:
             if ext == ".png":
-                new = darkimg.dark_png(data, transform)
+                mode = "control" if CONTROL_SPRITE_RE.search(web) else None
+                new = darkimg.dark_png(data, transform, mode)
             else:
                 text = darkimg.dark_svg(data.decode("utf-8", "replace"), parse_color, transform)
                 new = text.encode("utf-8") if text else None
@@ -653,8 +686,8 @@ class Images:
             st = os.stat(full)
         except OSError:
             return None
-        key = "%s|%d|%d|%d" % (full, st.st_size, st.st_mtime_ns, GENERATOR_VERSION)
-        name = hashlib.sha1(key.encode()).hexdigest() + ext
+        key = "%s|%d|%d|%d" % (full, st.st_size, mtime_ns(st), GENERATOR_VERSION)
+        name = hashlib.sha1(key.encode("utf-8")).hexdigest() + ext
         self.used.update((name, name + ".none"))
         return os.path.join(self.cache_dir, name)
 
@@ -781,9 +814,9 @@ class Generator:
                 color = None
                 if is_border_shorthand(value):
                     color = border_color(value)
-                elif VAR_RE.fullmatch(value):
+                elif fullmatch(VAR_RE, value):
                     # May be another border variable or a plain color.
-                    m = VAR_RE.fullmatch(value)
+                    m = fullmatch(VAR_RE, value)
                     color = "var(%s%s, %s)" % (m.group(1), BORDER_COLOR_SUFFIX, value)
                 if color:
                     res.append((prop + BORDER_COLOR_SUFFIX, transform_colors(color, "border", ctx)))
@@ -934,19 +967,27 @@ def read_file(root, path):
     try:
         with open(full, "rb") as f:
             return f.read()
-    except OSError:
+    except (IOError, OSError):
         return None
 
 
+def fingerprint(full):
+    """Size and content hash of a stylesheet (regen.cgi computes it the same
+    way). DSM 6 links some stylesheets anew at every sign-in, so the change
+    time alone would ask for a rebuild each time."""
+    with open(full, "rb") as f:
+        data = f.read()
+    return "%d:%s" % (len(data), hashlib.md5(data).hexdigest())
+
+
 def fingerprints(root, paths):
-    """Size and change time of each source stylesheet, to notice changed files
-    whose URL (DSM's version parameter) stayed the same."""
+    """Fingerprints of the source stylesheets, to notice changed files whose
+    URL (DSM's version parameter) stayed the same."""
     out = {}
     for p in paths:
         full = resolve(root, p)
         if full:
-            st = os.stat(full)
-            out[p] = "%d:%d" % (st.st_size, st.st_mtime_ns)
+            out[p] = fingerprint(full)
     return out
 
 
@@ -967,11 +1008,11 @@ def main(argv=None):
 
     hrefs = []
     if args.index:
-        with open(args.index, encoding="utf-8", errors="replace") as f:
+        with io.open(args.index, encoding="utf-8", errors="replace") as f:
             hrefs += hrefs_from_index(f.read())
     for name in args.list:
         if os.path.exists(name):
-            with open(name, encoding="utf-8") as f:
+            with io.open(name, encoding="utf-8") as f:
                 hrefs += [l.strip() for l in f if l.strip()]
     if not hrefs:
         ap.error("no stylesheets: pass --index and/or --list")
@@ -1014,11 +1055,11 @@ def main(argv=None):
     def read_all(files):
         parts = []
         for name in files:
-            with open(name, encoding="utf-8") as f:
+            with io.open(name, encoding="utf-8") as f:
                 parts.append(f.read())
         return "\n".join(parts)
 
-    digest = hashlib.sha1(("\n".join(hrefs) + "|%d|%d" % (GENERATOR_VERSION, time.time())).encode()).hexdigest()[:12]
+    digest = hashlib.sha1(("\n".join(hrefs) + "|%d|%d" % (GENERATOR_VERSION, time.time())).encode("utf-8")).hexdigest()[:12]
     out = [
         "/* DSM Dark Mode - generated by darkgen.py v%d from %d stylesheets. Do not edit. */" % (GENERATOR_VERSION, gen.stats["files"]),
         read_all(args.base),
@@ -1034,21 +1075,26 @@ def main(argv=None):
     tmp = args.out + ".tmp"
     with open(tmp, "wb") as f:
         f.write(data)
-    os.replace(tmp, args.out)
+    replace_file(tmp, args.out)
     with gzip.open(args.out + ".gz.tmp", "wb", 9) as f:
         f.write(data)
-    os.replace(args.out + ".gz.tmp", args.out + ".gz")
+    replace_file(args.out + ".gz.tmp", args.out + ".gz")
 
     if args.manifest:
         tmp = args.manifest + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"generator": GENERATOR_VERSION, "signature": digest,
-                       "generated": int(time.time()),
-                       "hrefs": list(dict.fromkeys(re.sub(r"^(\./|/)+", "", h.strip()) for h in hrefs)),
-                       "sheets": paths,
-                       "skipped": skipped,
-                       "sources": fingerprints(args.root, paths)}, f)
-        os.replace(tmp, args.manifest)
+        # Unique hrefs in their order (Python 2.7 dicts keep no order).
+        seen_hrefs = set()
+        unique_hrefs = [h for h in (re.sub(r"^(\./|/)+", "", h.strip()) for h in hrefs)
+                        if not (h in seen_hrefs or seen_hrefs.add(h))]
+        manifest = json.dumps({"generator": GENERATOR_VERSION, "signature": digest,
+                               "generated": int(time.time()),
+                               "hrefs": unique_hrefs,
+                               "sheets": paths,
+                               "skipped": skipped,
+                               "sources": fingerprints(args.root, paths)})
+        with open(tmp, "wb") as f:
+            f.write(manifest.encode("utf-8"))
+        replace_file(tmp, args.manifest)
 
     if not args.quiet:
         sys.stderr.write("darkgen: %d files, %d rules, %d declarations, %d bytes, %d/%d images recolored, %.2fs\n" % (

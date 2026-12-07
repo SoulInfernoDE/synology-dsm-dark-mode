@@ -1,9 +1,14 @@
 #!/bin/bash
-# Build the Dark Mode for DSM package (noarch SPK for DSM 7.0+).
+# Build the Dark Mode for DSM packages (noarch SPKs).
 #
-#   ./build.sh                 -> dist/DarkMode-<version>-noarch.spk
+#   ./build.sh                 -> dist/DarkMode-<version>-noarch.spk (DSM 7)
+#                                 dist/DarkMode-<version>-dsm6-noarch.spk (DSM 6.2.4)
 #   ./build.sh --stage <dir>   -> only the installed files, into <dir>
 #                                 (used by the SynoCommunity spksrc package)
+#
+# Environment:
+#   SIGN_KEY=<id>    sign the DSM 6 package (tools/sign-spk.py; GNUPGHOME holds
+#                    the key)
 #
 # Requirements: bash, tar, gzip, python3 (build time only: syntax checks and
 # the placeholder stylesheet).
@@ -82,10 +87,14 @@ for f in package/descriptions/*.txt; do
   code="$(basename "$f" .txt)"
   DESCRIPTIONS+=$'\n'"description_${code}=\"$(tr -d '\n"' < "$f")\""
 done
+# DSM 7 refuses packages whose os_min_ver is below 7.0, and DSM 6 refuses
+# packages that ask for 7.0: the same contents ship as two SPKs that differ
+# only in this value.
+write_info() {
 cat > "$STAGE/spk/INFO" <<INFO
 package="$PKG"
 version="$VERSION"
-os_min_ver="7.0-40000"
+os_min_ver="$1"
 displayname="Dark Mode for DSM"
 $DESCRIPTIONS
 maintainer="$MAINTAINER"
@@ -100,9 +109,18 @@ silent_upgrade="yes"
 support_center="no"
 checksum="$CHECKSUM"
 INFO
+}
 
-SPK="$OUT/${PKG}-${VERSION}-noarch.spk"
-rm -f "$SPK"
-tar --owner=0 --group=0 --numeric-owner -C "$STAGE/spk" -cf "$SPK" \
-  INFO package.tgz scripts conf PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG LICENSE
-echo "built $SPK ($(du -h "$SPK" | cut -f1))"
+for variant in "-:7.0-40000" "-dsm6-:6.2.4-25556"; do
+  write_info "${variant#*:}"
+  SPK="$OUT/${PKG}-${VERSION}${variant%%:*}noarch.spk"
+  rm -f "$SPK"
+  tar --owner=0 --group=0 --numeric-owner -C "$STAGE/spk" -cf "$SPK" \
+    INFO package.tgz scripts conf PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG LICENSE
+  # DSM 6 checks package signatures (DSM 7 does not use them for third-party
+  # packages): sign the DSM 6 package when a key is given.
+  if [ -n "${SIGN_KEY:-}" ] && [ "${variant%%:*}" = "-dsm6-" ]; then
+    python3 "$ROOT/tools/sign-spk.py" --key "$SIGN_KEY" "$SPK" >/dev/null
+  fi
+  echo "built $SPK ($(du -h "$SPK" | cut -f1))"
+done

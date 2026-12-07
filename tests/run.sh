@@ -1,11 +1,13 @@
 #!/bin/bash
 # Offline tests of the parts that run on the NAS: DSM port detection, the
 # rebuild request handler (regen.cgi, also with many users at once), the border
-# rules of the generator, broken stylesheets, the window border and the image
-# codec. Requirements: bash, python3; dash, busybox and node optional.
+# rules of the generator, broken stylesheets, the window border, the Flotr
+# charts of DSM 6 and the image codec. Requirements: bash, python3; dash, busybox and node optional.
+# PY="python -E -s" runs the Python parts with Python 2.7, as on DSM 6.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
+PY="${PY:-python3 -I}"
 W="$(mktemp -d)"
 trap 'rm -rf "$W"' EXIT
 PASS=0
@@ -24,7 +26,7 @@ t() {
 cd "$W" || exit 1
 
 echo "== DSM ports"
-sed -n '/^DSM_JSON=/,/^}/p' "$ROOT/src/bin/darkmode-regen" >ports.sh
+sed -n '/^# DSM 6.2 has only Python 2.7/,/^fi/p; /^DSM_JSON=/,/^}/p' "$ROOT/src/bin/darkmode-regen" >ports.sh
 printf '[dms]\ntitle="HTTP"\ndst.ports="5070/tcp"\n[dms_https]\ndst.ports="5071/tcp"\n[http]\ndst.ports="80/tcp"\n' >sc
 sed 's/dms/dsm/' sc >sc-fixed
 printf '{"port":5080,"https":{"hsts":false},"ssl":{"port":5081}}' >json
@@ -48,7 +50,7 @@ echo "== regen.cgi"
 mkdir -p DarkMode/bin DarkMode/ui var root/webman
 printf '#!/bin/sh\necho run >>%s/runs\n' "$W" >DarkMode/bin/darkmode-regen
 # shellcheck disable=SC2016
-printf '#!/bin/sh\necho "$QUERY_STRING" >>%s/queries\n[ "$HTTP_COOKIE" = "id=none" ] && exit 0\necho "${HTTP_COOKIE#id=}"\n' "$W" >auth.cgi
+printf '#!/bin/sh\necho "$QUERY_STRING" >>%s/queries\n[ "$HTTP_COOKIE" = "id=none" ] && exit 0\nprintf "%%s\\n" "${HTTP_COOKIE#id=}"\n' "$W" >auth.cgi
 printf 'administrators:x:101:admin,root,%s\nusers:x:100:bob\n' "$(seq -s, -f 'adm%g' 20)" >group
 for i in $(seq 420); do : >"root/webman/m$i.css"; done
 for i in $(seq 20); do : >"root/webman/p$i.css"; done
@@ -60,10 +62,10 @@ export DARKMODE_AUTH_CGI="$W/auth.cgi" DARKMODE_GROUP_FILE="$W/group" DARKMODE_W
 
 reset() {
   rm -f var/* runs queries
-  python3 -I -c '
-import json, os
-s = os.stat("root/webman/real.css")
-json.dump({"signature": "x", "sources": {"webman/real.css": "%d:%d" % (s.st_size, s.st_mtime_ns)}},
+  $PY -c '
+import hashlib, json
+data = open("root/webman/real.css", "rb").read()
+json.dump({"signature": "x", "sources": {"webman/real.css": "%d:%s" % (len(data), hashlib.md5(data).hexdigest())}},
           open("DarkMode/ui/manifest.json", "w"))'
   echo '{"state":"ok"}' >DarkMode/ui/status.json
 }
@@ -90,6 +92,9 @@ reset
 echo x >>root/webman/real.css
 t "user: a changed stylesheet starts a build" "$(call bob '{}')" "$started"
 t "user: not again within 30 seconds" "$(call bob '{}')" "$fresh"
+reset
+touch -d "2030-01-01 00:00" root/webman/real.css
+t "same content with a new time (DSM 6 links some stylesheets anew at sign-in)" "$(call bob '{}')" "$fresh"
 for state in waiting failed; do
   reset
   echo "{\"state\":\"$state\"}" >DarkMode/ui/status.json
@@ -131,6 +136,27 @@ echo $(($(date +%s) + 86400)) >var/last-request
 echo '{"state":"failed"}' >DarkMode/ui/status.json
 t "last request in the future (clock was set back)" "$(call bob '{}')" "$started"
 
+echo "== regen.cgi on DSM 6 (sign-in through DSM's Web API)"
+# authenticate.cgi cannot run as the package user there. The stand-in for curl
+# reads its options from stdin, like curl -K -, answers like DSM and notes its
+# command line.
+cat >curl6 <<'SH'
+#!/bin/sh
+echo "$*" >>args6
+conf="$(cat)"
+case "$conf" in *'Cookie: id=adm1"'*'X-SYNO-TOKEN: tok"'*'api=SYNO.Core.NormalUser'*)
+  printf '{"data":{"username":"adm1"},"success":true}' ;;
+*) printf '{"error":{"code":119},"success":false}' ;; esac
+SH
+chmod 755 curl6
+dsm6() { DARKMODE_AUTH_CGI="$W/none.cgi" DARKMODE_CURL="$W/curl6" call "$@"; }
+reset
+t "DSM 6: valid session" "$(dsm6 adm1 '{"sheets":["webman/a.css"]}') $(grep -c a.css var/extra-sheets.txt)" "$started 1"
+reset
+t "DSM 6: wrong token" "$(T=bad dsm6 adm1 '{}')" '403 {"ok":false}'
+t "DSM 6: other session" "$(dsm6 adm2 '{}')" '403 {"ok":false}'
+t "DSM 6: cookie and token not on the command line" "$(grep -c -e 'id=' -e tok args6)" "0"
+
 echo "== Build lock"
 mkdir -p P/bin P/ui P/lib P/share v
 cp "$ROOT/src/bin/darkmode-regen" P/bin/
@@ -154,6 +180,7 @@ for start in none dead empty; do
     t "10 runs at once, lock before: $start ($round): builds, locks left" "$(wc -l <builds) $(ls v | grep -c lock)" "1 0"
   done
 done
+t "build state names the log file" "$(sed 's/"time":[0-9]*/"time":T/' P/ui/status.json)" "{\"state\":\"ok\",\"time\":T,\"log\":\"$W/v/regen.log\"}"
 
 echo "== Borders"
 mkdir -p gen/scripts
@@ -170,7 +197,7 @@ cat >gen/scripts/t.css <<'CSS'
 .rnd{--x-border-radius: var(--r)}
 CSS
 echo scripts/t.css >gen/list
-python3 -I -B "${DARKGEN:-$ROOT/src/lib/darkgen.py}" --root gen --list gen/list --out gen/out.css --extra "$ROOT/src/share/extra.css" --quiet
+$PY -B "${DARKGEN:-$ROOT/src/lib/darkgen.py}" --root gen --list gen/list --out gen/out.css --extra "$ROOT/src/share/extra.css" --quiet
 rule() { grep -F "$1:not(#dsmdark){" gen/out.css | sed 's/^[^{]*{//; s/}$//' | tr -d '\n'; }
 # Width or style in the dark rules would bring back borders that DSM removes.
 t "no border width or style in the dark rules" "$(sed '/hand-written/,$d' gen/out.css | grep -oE '[{;](border|outline)(-(top|right|bottom|left))?:[^;}]*|border-(width|style)' | tr '\n' ' ')" ""
@@ -203,9 +230,18 @@ echo "== Broken stylesheets of other packages"
 # Each one is followed by a good stylesheet and the hand-written rules, which
 # must stay rules of the dark block (checked with a separate small parser).
 cat >broken.py <<'PY'
+from __future__ import print_function
 import os, subprocess, sys
 gen, extra = sys.argv[1:]
-os.makedirs("brk/s", exist_ok=True)
+FLAGS = ["-I"] if sys.version_info[0] >= 3 else ["-E", "-s"]
+if not os.path.isdir("brk/s"):
+    os.makedirs("brk/s")
+
+def generate(*more):
+    p = subprocess.Popen([sys.executable] + FLAGS + ["-B", gen, "--root", "brk", "--list", "brk/list", "--out", "brk/out.css", "--quiet"] + list(more),
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    err = p.communicate()[1]
+    return p.returncode, err
 open("brk/s/good.css", "w").write(".good{color:#333}")
 open("brk/list", "w").write("s/bad.css\ns/good.css\n")
 BAD = {
@@ -257,19 +293,18 @@ for kind, cases in (("bad", BAD), ("good", GOOD)):
     failed = []
     for name, css in cases.items():
         open("brk/s/bad.css", "w").write(css)
-        run = subprocess.run([sys.executable, "-I", "-B", gen, "--root", "brk", "--list", "brk/list", "--out", "brk/out.css", "--extra", extra, "--quiet"],
-                             capture_output=True, text=True)
-        rules = top_rules(open("brk/out.css").read()) if run.returncode == 0 else run.stderr
+        code, err = generate("--extra", extra)
+        rules = top_rules(open("brk/out.css").read()) if code == 0 else err
         if ".good:not(#dsmdark)" not in rules or ".x-window:not(.x-window-maximized)" not in rules or "v-spin-wrapper-masking" not in rules:
             failed.append(name)
-        elif kind == "good" and (run.stderr or ":not(#dsmdark){" not in open("brk/out.css").read().split("/* s/good.css")[0]):
+        elif kind == "good" and (err or ":not(#dsmdark){" not in open("brk/out.css").read().split("/* s/good.css")[0]):
             failed.append(name + " lost")
     print(kind, len(cases), "failed:", ", ".join(failed) or "none")
 open("brk/s/bad.css", "w").write(GOOD["SecureSignIn"])
-subprocess.run([sys.executable, "-I", "-B", gen, "--root", "brk", "--list", "brk/list", "--out", "brk/out.css", "--quiet"])
+generate()
 print([l for l in open("brk/out.css").read().splitlines() if l.startswith(".a:")])
 PY
-t "hand-written rules survive" "$(python3 -I broken.py "${DARKGEN:-$ROOT/src/lib/darkgen.py}" "$ROOT/src/share/extra.css" | tr '\n' ';')" "bad 17 failed: none;good 9 failed: none;['.a:not(#dsmdark){background-image:url(\"../../../s/assets/a.png\");color:#d5d5d5}'];"
+t "hand-written rules survive" "$($PY broken.py "${DARKGEN:-$ROOT/src/lib/darkgen.py}" "$ROOT/src/share/extra.css" | tr '\n' ';')" "bad 17 failed: none;good 9 failed: none;['.a:not(#dsmdark){background-image:url(\"../../../s/assets/a.png\");color:#d5d5d5}'];"
 
 echo "== Window border"
 dark_only() { sed '/^@media/,$!d' "$1" | grep -c 'data-dsm-window-border'; }
@@ -313,8 +348,33 @@ JS
   t "choice, color check, saving" "$(node window.js "$ROOT/src/ui/DarkMode.core.js")" "$d | on #aabbcc | $d | $d | $d | $d | $d | $d | $d | $d | on #112233 | windowBorder=on | off #112233 | windowBorder=on,windowBorderColor=#112233,windowBorder=off"
 fi
 
+echo "== Charts of DSM 6 (Flotr)"
+if command -v node >/dev/null; then
+  cat >flotr.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const from = src.indexOf("SYNO.SDS.DarkMode.Charts = (function");
+const code = src.slice(from, src.indexOf("// ------", from));
+const SYNO = { SDS: { DarkMode: { Palette: { transform: (c, role) => role + "(" + c + ")" } } } };
+const draw = (el, data, opts) => opts.grid.backgroundColor + " " + opts.grid.tickColor;
+const window = { Flotr: { draw } };
+const document = { head: {}, querySelectorAll: () => [] };
+function MutationObserver() { this.observe = () => {}; }
+new Function("SYNO", "window", "document", "MutationObserver", code)(SYNO, window, document, MutationObserver);
+const charts = SYNO.SDS.DarkMode.Charts, opts = { grid: { backgroundColor: "#F5F5F5", tickColor: "#E4E6E9" } };
+charts.setDark(true);
+// Log Center defines its own copy later, while the desktop runs.
+window.LogCenterFlotr = { draw };
+const out = [window.Flotr.draw(null, [], opts), window.LogCenterFlotr.draw(null, [], opts), opts.grid.backgroundColor];
+charts.setDark(false);
+out.push(window.LogCenterFlotr.draw(null, [], opts));
+console.log(out.join(" | "));
+JS
+  t "grid colors of both Flotr copies" "$(node flotr.js "$ROOT/src/ui/DarkMode.core.js")" "bg(#F5F5F5) border(#E4E6E9) | bg(#F5F5F5) border(#E4E6E9) | #F5F5F5 | #F5F5F5 #E4E6E9"
+fi
+
 echo "== Image codec"
 cat >img.py <<'PY'
+from __future__ import print_function
 import resource, struct, sys, zlib
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
@@ -326,7 +386,7 @@ def png(w, h, ct, data, extra=b""):
             + darkimg._chunk(b"IDAT", data) + darkimg._chunk(b"IEND", b""))
 
 c = zlib.compressobj(9)
-bomb = b"".join(c.compress(bytes(1 << 20)) for _ in range(1500)) + c.flush()
+bomb = b"".join(c.compress(b"\0" * (1 << 20)) for _ in range(1500)) + c.flush()
 good = zlib.compress(b"".join(b"\0" + b"\x50\x50\x50\xff" * 16 for _ in range(16)))
 pal = darkimg._chunk(b"PLTE", b"\x50\x50\x50" * 4)
 for name, data in (("bomb", png(16, 16, 6, bomb)), ("palette bomb", png(16, 16, 3, bomb, pal)),
@@ -339,7 +399,29 @@ for name, data in (("bomb", png(16, 16, 6, bomb)), ("palette bomb", png(16, 16, 
     except Exception as e:
         print(name, type(e).__name__)
 PY
-t "images" "$(python3 -I img.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "bomb refused;palette bomb refused;huge header refused;normal handled;"
+t "images" "$($PY img.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "bomb refused;palette bomb refused;huge header refused;normal handled;"
+
+# Radio sprite of DSM 6: white plate, grey border, blue mark.
+cat >ctl.py <<'PY'
+from __future__ import print_function
+import struct, sys, zlib
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import darkimg, darkgen
+pixels = [(255, 255, 255, 255), (255, 255, 255, 255), (200, 200, 200, 255), (0, 145, 249, 255)]
+raw = b"\0" + b"".join(struct.pack("4B", *p) for p in pixels)
+data = (darkimg.PNG_SIG + darkimg._chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 1, 8, 6, 0, 0, 0))
+        + darkimg._chunk(b"IDAT", zlib.compress(raw)) + darkimg._chunk(b"IEND", b""))
+mark = lambda rgba, role: (1, 1, 1) if role == "bg" else (2, 2, 2)
+print("classified:", darkimg.dark_png(data, mark))
+_, _, _, px = darkimg.decode_png(darkimg.dark_png(data, mark, "control"))
+print("control:", [tuple(px[i:i + 3]) for i in range(0, len(px), 4)])
+for path in ("scripts/ext-3/ux/images/default/1x/Components/radio_button.png",
+             "scripts/ext-3/ux/images/default/2x/Components/tab_shadow.png",
+             "webman/resources/images/default/1x/login/checkbox.png"):
+    print(path.split("/")[-2], bool(darkgen.CONTROL_SPRITE_RE.search(path)))
+PY
+t "widget sprites of DSM 6" "$($PY ctl.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "classified: None;control: [(1, 1, 1), (1, 1, 1), (2, 2, 2), (0, 145, 249)];Components True;Components True;login False;"
 
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]

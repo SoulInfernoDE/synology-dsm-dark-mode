@@ -6,7 +6,11 @@ look fine on dark backgrounds and are left alone. An image counts as a glyph
 sprite when nearly all of its visible pixels are neutral grey tones; only then
 its neutral pixels are recolored with the same palette as the stylesheet
 (dark grey -> light text tone, white -> dark surface), colored pixels stay.
+
+Runs on Python 3 and 2.7: byte data is indexed as bytearray (numbers on both).
 """
+
+from __future__ import division
 
 import re
 import struct
@@ -18,6 +22,7 @@ LIGHT_GLYPH_LUM = 0.85     # average grey lightness above this: light image
 DARK_SURFACE_LUM = 0.5     # opaque images darker than this are dark already
 BG_THRESHOLD = 0.96        # glyphs: only near-white pixels act as surface (fills)
 SURFACE_THRESHOLD = 0.6    # opaque background images: light greys are surface
+CONTROL_THRESHOLD = 0.9    # form control sprites: light fills are surface, borders text
 SURFACE_COVERAGE = 0.6     # share of opaque pixels for a background image
 MAX_PIXELS = 4096 * 4096   # larger images are left alone
 
@@ -47,7 +52,7 @@ def _inflate(chunks, limit):
     raw = d.decompress(b"".join(chunks), limit)
     if d.unconsumed_tail:
         raise Unsupported("image data too large")
-    return raw
+    return bytearray(raw)
 
 
 def _unfilter(raw, width, height, bpp):
@@ -121,9 +126,9 @@ def decode_png(data):
         if kind == b"IHDR":
             ihdr = struct.unpack(">IIBBBBB", body)
         elif kind == b"PLTE":
-            plte = body
+            plte = bytearray(body)
         elif kind == b"tRNS":
-            trns = body
+            trns = bytearray(body)
         elif kind == b"IDAT":
             idat.append(body)
     if not ihdr:
@@ -151,7 +156,7 @@ def decode_png(data):
         return width, height, "rgba", px
     rgba = bytearray(width * height * 4)
     if ctype == 2:
-        tr = struct.unpack(">HHH", trns) if trns and len(trns) == 6 else None
+        tr = struct.unpack(">HHH", bytes(trns)) if trns and len(trns) == 6 else None
         rgba[0::4], rgba[1::4], rgba[2::4] = px[0::3], px[1::3], px[2::3]
         rgba[3::4] = b"\xff" * (width * height)
         if tr:
@@ -183,8 +188,8 @@ def encode_rgba(width, height, rgba):
 
 def encode_palette(chunks, pal):
     out = bytearray(PNG_SIG)
-    plte = b"".join(bytes(p[:3]) for p in pal)
-    trns = bytes(p[3] for p in pal)
+    plte = bytes(bytearray(c for p in pal for c in p[:3]))
+    trns = bytes(bytearray(p[3] for p in pal))
     has_trns = any(p[3] != 255 for p in pal)
     for kind, body in chunks:
         if kind == b"PLTE":
@@ -246,7 +251,7 @@ def _classify(colors, total=None):
 
 def _recolor_fn(transform, mode):
     cache = {}
-    threshold = BG_THRESHOLD if mode == "glyph" else SURFACE_THRESHOLD
+    threshold = {"glyph": BG_THRESHOLD, "control": CONTROL_THRESHOLD}.get(mode, SURFACE_THRESHOLD)
 
     def recolor(r, g, b, a):
         key = (r, g, b)
@@ -288,8 +293,14 @@ def _palette_counts(payload, width, height):
     return counts
 
 
-def dark_png(data, transform):
-    """Return the dark PNG bytes, or None if the image should stay as is."""
+def dark_png(data, transform, mode=None):
+    """Return the dark PNG bytes, or None if the image should stay as is.
+
+    mode: None (classify the image), or "control" for widget images such as
+    checkbox and radio sprites: light plates with grey borders (and a colored
+    mark), which the classification cannot tell from white glyphs made for
+    dark backgrounds.
+    """
     width, height, kind, payload = decode_png(data)
     if kind == "palette":
         pal, chunks, _depth = payload
@@ -299,18 +310,19 @@ def dark_png(data, transform):
         else:
             counts = _palette_counts(payload, width, height)
             total = width * height
-        mode = _classify(((r, g, b, a, c) for (r, g, b, a), c in zip(pal, counts)), total)
+        mode = mode or _classify(((r, g, b, a, c) for (r, g, b, a), c in zip(pal, counts)), total)
         if not mode:
             return None
         recolor = _recolor_fn(transform, mode)
         return encode_palette(chunks, [recolor(r, g, b, a) + (a,) for r, g, b, a in pal])
     px = payload
-    counts = {}
-    for i in range(0, len(px), 4):
-        if px[i + 3] >= 40:
-            k = (px[i], px[i + 1], px[i + 2])
-            counts[k] = counts.get(k, 0) + 1
-    mode = _classify(((r, g, b, 255, w) for (r, g, b), w in counts.items()), width * height)
+    if not mode:
+        counts = {}
+        for i in range(0, len(px), 4):
+            if px[i + 3] >= 40:
+                k = (px[i], px[i + 1], px[i + 2])
+                counts[k] = counts.get(k, 0) + 1
+        mode = _classify(((r, g, b, 255, w) for (r, g, b), w in counts.items()), width * height)
     if not mode:
         return None
     recolor = _recolor_fn(transform, mode)
@@ -323,7 +335,7 @@ def dark_png(data, transform):
 def _interlaced(chunks):
     for kind, body in chunks:
         if kind == b"IHDR":
-            return body[12] == 1
+            return bytearray(body)[12] == 1
     return False
 
 

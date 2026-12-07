@@ -6,9 +6,9 @@
   <a href="README.md">English version</a>
 </p>
 
-Ein echtes dunkles Design für den Desktop von Synology DSM 7, ausgeliefert als
-normales DSM-Paket (ohne Root, ohne Änderungen an Systemdateien, übersteht
-DSM-Updates).
+Ein echtes dunkles Design für den Desktop von Synology DSM 7 (und DSM 6.2.4),
+ausgeliefert als normales DSM-Paket (ohne Root, ohne Änderungen an
+Systemdateien, übersteht DSM-Updates).
 
 - Anmeldeseite, Desktop, Taskleiste, Widgets, Systemsteuerung, Paket-Zentrum,
   File Station, Speicher-Manager, Ressourcen-Monitor, DSM-Hilfe,
@@ -20,8 +20,8 @@ DSM-Updates).
 - Auf Wunsch ein **Rahmen um Fenster und Dialoge** in einer Farbe Ihrer Wahl,
   damit sich dunkle Fenster von einem dunklen Hintergrund abheben (ab Werk aus,
   pro Benutzer, im selben Menü; nur im dunklen Design).
-- Diagramme (ECharts, z. B. Ressourcen-Monitor) werden über ihre eigenen
-  Farboptionen eingefärbt, nicht mit einem Invertierungsfilter: Die Farben der
+- Diagramme (ECharts, z. B. Ressourcen-Monitor; Flotr unter DSM 6) werden
+  über ihre eigenen Farboptionen eingefärbt, nicht mit einem Invertierungsfilter: Die Farben der
   Datenreihen bleiben erhalten.
 - Paket-Icons im Paket-Zentrum bleiben so, wie ihre Autoren sie gezeichnet
   haben. Icons, die auf dem dunklen Hintergrund weitgehend verschwinden würden
@@ -113,6 +113,7 @@ Farben aller Elemente identisch mit DSM ohne Paket.
 | --- | --- |
 | 7.2.2-72806 (VirtualDSM) | alle Prüfungen bestanden |
 | 7.4.1-90080 (VirtualDSM) | alle Prüfungen bestanden, keine Codeänderung nötig |
+| 6.2.4-25556 (VirtualDSM) | ab 1.0.8, eigenes Paket (siehe Installation) |
 
 Prüfungen (Chromium und Firefox): Erzeugung auf dem NAS, Anmeldeseite,
 Taskleisten-Menü und Wahl pro Benutzer, Kontrast-Audit von 14 Ansichten
@@ -145,6 +146,18 @@ Regeln des Designs abschalten (Fensterrahmen, Lademaske). Geprüft mit allen 97
 Stylesheets von DSM: Keine Regel entfällt, und nur die 42 betroffenen haben sich
 geändert. Farben, Hintergründe, Rahmen und Schatten von 5885 Elementen sind
 gleich wie mit 1.0.6, hell und dunkel.
+
+Seit 1.0.8 (DSM 6.2.4 und 7.4.1): Derselbe Inhalt läuft unter DSM 6.2.4, das
+nur Python 2.7 und einen älteren Desktop (Ext 3) hat. Unter DSM 6.2.4 geprüft:
+Installation als Paketbenutzer und mit der Signaturprüfung des Paket-Zentrums,
+Erstellung auf dem NAS, Anmeldeprüfung der Neuaufbau-Anfrage über die Web-API
+von DSM, Kontrast-Audit von 10 Ansichten (Desktop, Systemsteuerung, File Station,
+Paket-Zentrum, Ressourcen-Monitor, Speicher-Manager, DSM-Hilfe, Benutzerliste,
+Info-Center, Protokoll-Center), Taskleisten-Symbol mit allen Zuständen,
+Diagramme (Flotr, auch die eigene Kopie des Protokoll-Centers), Kontrollkästchen,
+Optionsfelder und Registerkarten, Fensterrahmen, helles Design.
+`tests/run.sh` läuft mit Python 3 und mit Python 2.7 unter DSM 6 durch. Unter
+DSM 7.4.1 wurden Taskleiste, Design und Diagramme erneut geprüft.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
@@ -189,22 +202,36 @@ Paket bauen und im Paket-Zentrum installieren (Manuelle Installation):
 ./build.sh
 ```
 
-Ergebnis ist `dist/DarkMode-<Version>-noarch.spk` (DSM 7.0 oder neuer, jedes
-Modell). Nach dem Start erscheint in der Taskleiste ein Symbol mit einem halb
-gefüllten Kreis. Wird das Paket angehalten, ist das Design aus.
+Ergebnis sind `dist/DarkMode-<Version>-noarch.spk` (DSM 7.0 oder neuer) und
+`dist/DarkMode-<Version>-dsm6-noarch.spk` (DSM 6.2.4) mit gleichem Inhalt, für
+jedes Modell. DSM 6 und DSM 7 lehnen jeweils das Paket des anderen ab. Nach dem
+Start erscheint in der Taskleiste ein Symbol mit einem halb gefüllten Kreis.
+Wird das Paket angehalten, ist das Design aus.
+
+**DSM 6: dem Herausgeber einmal vertrauen.** DSM 6 installiert ab Werk nur
+signierte Pakete. Das DSM-6-Paket der Releases ist signiert. Unter
+**Paket-Zentrum > Einstellungen > Zertifikat**
+[`docs/signing-key.asc`](docs/signing-key.asc) importieren (liegt auch jedem
+Release bei; Fingerabdruck `0CFD 9BBC 9174 BE77 8098  0AD6 9857 735D F970 DC25`)
+und unter **Paket-Zentrum > Einstellungen > Allgemein** die Vertrauensstufe
+*Synology Inc. und vertrauenswürdige Herausgeber* beibehalten. DSM 6 prüft dann
+bei der Installation die Signatur (mit Zeitstempel von Synology). Ohne
+importiertes Zertifikat geht auch die Vertrauensstufe *Jeder Herausgeber*. Mit
+`SIGN_KEY=<Fingerabdruck>` (und `GNUPGHOME` auf den Schlüssel) signiert
+`build.sh` das DSM-6-Paket selbst mit `tools/sign-spk.py`.
 
 Die erste Erstellung dauert einige Sekunden, auf langsameren Modellen bis zu
 einigen Minuten; bis dahin bleibt DSM hell, und das Menü in der Taskleiste
 zeigt, dass das Design erstellt wird. Kann es nicht erstellt werden, steht das
 im Menü, zusammen mit der Protokolldatei
-(`/var/packages/<Paket>/var/regen.log`).
+(`/var/packages/<Paket>/var/regen.log`, unter DSM 6 in `etc` statt `var`).
 
 ## Grenzen
 
 - Seiten außerhalb des DSM-Desktops (Synology Photos, Drive, Office und
   andere Apps in eigenen Browser-Tabs) und Inhalte von anderen Servern
   (Hilfe-Artikel von help.synology.com) werden nicht eingefärbt.
-- Canvas-Zeichnungen außer ECharts und Farben, die Skripte als Inline-Styles
+- Canvas-Zeichnungen außer ECharts und Flotr und Farben, die Skripte als Inline-Styles
   setzen, behalten ihre hellen Farben.
 - Eine feste Wahl („Dunkel“ bei hellem Betriebssystem) kann beim Laden kurz
   das helle Design zeigen.
@@ -212,7 +239,7 @@ im Menü, zusammen mit der Protokolldatei
 ## Entwicklung
 
 ```
-src/lib/darkgen.py      Stylesheet-Generator (Python 3.8, nur Standardbibliothek)
+src/lib/darkgen.py      Stylesheet-Generator (Python 3.8 oder 2.7, nur Standardbibliothek)
 src/lib/darkimg.py      PNG-/SVG-Einordnung und Umfärbung
 src/share/base.css      immer aktive Regeln (Taskleisten-Symbol)
 src/share/extra.css     handgeschriebene Ergänzungen im dunklen Block
@@ -221,6 +248,7 @@ src/ui/DarkMode.core.js Umschalter, Diagramme, Aktualitätsprüfung, Taskleiste
 src/ui/regen.cgi        Aktualitätsprüfung und Neuaufbau (angemeldete Benutzer)
 tools/dsm-inventory.sh  Bestandsaufnahme der DSM-Teile, auf die das Paket angewiesen ist
 tools/screenshots.py    README-Screenshots (headless Firefox, DSM_USER/DSM_PASS)
+tools/sign-spk.py       signiert das DSM-6-Paket (GPG, Zeitstempel von Synology)
 src/bin/darkmode-regen  Neuaufbau-Skript (Startseite oder Browser-Liste -> Generator)
 package/                SPK-Steuerdateien
 ```

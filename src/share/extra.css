@@ -55,3 +55,9 @@ img.dsmdark-icon-plate {
 :root[data-dsm-window-border] .v-window:has(.window-tool-restore) {
   outline: none !important;
 }
+
+/* Loading message of Ext 3 (DSM 6): a light GIF gradient that the image codec
+   cannot recolor (it handles PNG and SVG). */
+.ext-el-mask-msg:not(#dsmdark) {
+  background-image: none;
+}
