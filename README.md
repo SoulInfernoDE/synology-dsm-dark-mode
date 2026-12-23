@@ -167,6 +167,14 @@ mouse, disabled buttons and button groups (both stay grey when the others are
 blue), the choice after a reload, light theme unchanged. DSM 6 draws its buttons
 with a solid border; there the menu has no button settings.
 
+Since 1.0.11 (DSM 6.2.4 and 7.4.1): a notification with a progress bar while the
+theme is created for the first time. Checked with an empty image cache and an
+open browser: DSM turns dark by itself, the notification says so and closes. The
+display costs no measurable time (5.2 s with and without it when the images are
+cached). The generator runs with a lower priority. Stopping the package during a
+build leaves no process behind. On DSM 6 the full build now follows in the same
+session when an administrator signs in while the short first one is running.
+
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 
 - The load order of the module stylesheets is completely different. The
@@ -227,8 +235,10 @@ works as well. With `SIGN_KEY=<fingerprint>` (and `GNUPGHOME` pointing to the
 key), `build.sh` signs the DSM 6 package itself with `tools/sign-spk.py`.
 
 The first build takes a few seconds, on slower models up to a few minutes;
-until then DSM stays light and the taskbar menu says that the theme is being
-created. If it cannot be created, the menu says so and names the log file
+until then DSM stays light and a notification on the desktop shows the progress,
+as does the taskbar menu. On DSM 6 most of the theme is created after a new
+installation when an administrator signs in for the first time; until then only a
+part of the desktop is dark. If the theme cannot be created, the menu says so and names the log file
 (`/var/packages/<package>/var/regen.log`, on DSM 6 in `etc` instead of
 `var`).
 

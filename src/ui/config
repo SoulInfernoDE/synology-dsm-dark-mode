@@ -10,7 +10,7 @@
       "allowStandalone": false,
       "canLaunch": { "standalone": false },
       "texts": "texts",
-      "preloadTexts": ["app:title", "panel:desc", "panel:preparing", "panel:failed", "panel:dark", "mode:auto", "mode:light", "mode:dark", "border:enable", "border:color", "buttons:desc", "buttons:subtle", "buttons:normal", "buttons:strong", "buttons:blue", "buttons:border", "buttons:always", "buttons:sync", "buttons:color"],
+      "preloadTexts": ["app:title", "panel:desc", "panel:preparing", "panel:failed", "panel:dark", "mode:auto", "mode:light", "mode:dark", "border:enable", "border:color", "buttons:desc", "buttons:subtle", "buttons:normal", "buttons:strong", "buttons:blue", "buttons:border", "buttons:always", "buttons:sync", "buttons:color", "build:title", "build:running", "build:done", "build:failed"],
       "depend": ["SYNO.SDS.DarkMode.Tray"]
     },
     "SYNO.SDS.DarkMode.Tray": {

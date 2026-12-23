@@ -26,3 +26,9 @@ border="Knopfrahmen"
 always="Dauerhaft, nicht nur beim Überfahren"
 sync="Farbe wie Fenster"
 color="Eigene Farbe"
+
+[build]
+title="Dark Mode for DSM"
+running="Das dunkle Design wird gerade erstellt. Beim ersten Mal kann das einige Minuten dauern, danach wird DSM von selbst dunkel."
+done="Das dunkle Design ist fertig."
+failed="Das dunkle Design konnte nicht erstellt werden. Einzelheiten stehen im Menü der Taskleiste."

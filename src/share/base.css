@@ -30,6 +30,36 @@
   margin-top: 8px;
   opacity: 0.8;
 }
+/* Progress of the first build inside DSM's notification. */
+.sds-darkmode-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 296px;
+  margin: 8px 0 4px;
+}
+.sds-darkmode-progress .progress-bar-outer {
+  flex: 1;
+}
+.sds-darkmode-progress .progress-bar-inner {
+  transition: width 1s linear;
+}
+/* DSM 6 has no such bar: draw the one of DSM 7. */
+.sds-darkmode-progress.is-ext .progress-bar-outer {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(128, 144, 160, 0.25);
+}
+.sds-darkmode-progress.is-ext .progress-bar-inner {
+  width: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: #057feb;
+}
+.sds-darkmode-progress span {
+  min-width: 34px;
+  text-align: right;
+}
 /* Second heading, like the title of the panel: centered, with a line below. */
 .sds-darkmode-panel .sds-darkmode-title {
   margin: 8px -16px 8px;

@@ -716,6 +716,97 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   })();
 
   // --------------------------------------------------------------------------
+  // First build: DSM's own notification with DSM's own progress bar
+  // --------------------------------------------------------------------------
+
+  SYNO.SDS.DarkMode.BuildNotice = (function () {
+    const DM = SYNO.SDS.DarkMode;
+    const T = key => _TT(DM.APP, "build", key);
+    let box = null;       // the open notification
+    let shown = false;    // once per page: closing it means "leave me alone"
+
+    // DSM 7 returns a Vue component, DSM 6 an Ext window.
+    function element() {
+      const el = box && (box.$el || (box.el && box.el.dom));
+      return el instanceof Element && el.isConnected ? el : null;
+    }
+
+    const isExt = () => !box.$el;
+    // Holds the text, and the bar below it.
+    const content = () => (isExt() ? box.body && box.body.dom : element().querySelector(".v-notification-body-wrapper"));
+
+    const manager = () => SYNO.SDS.NotifyMgr || SYNO.SDS.SystemTray;  // DSM 7, DSM 6
+
+    // The notifications below follow when the height changes.
+    function align() {
+      if (manager().alignAll) manager().alignAll();
+    }
+
+    function notify(text, duration) {
+      try {
+        return manager().notifyMsg(DM.APP, _TT(DM.APP, "build", "title"), text, duration) || null;
+      } catch (e) {
+        return null;  // without a notification the menu still tells the state
+      }
+    }
+
+    function close() {
+      if (element() && typeof box.close === "function") box.close();
+      box = null;
+    }
+
+    function addBar() {
+      const body = element() && content();
+      if (!body) return null;
+      const bar = document.createElement("div");
+      bar.className = "progress-wrapper sds-darkmode-progress" + (isExt() ? " is-ext" : "");
+      bar.innerHTML = '<div class="progress-bar-outer"><div class="progress-bar-inner"></div></div><span></span>';
+      body.appendChild(bar);
+      align();
+      return bar;
+    }
+
+    function setBar(bar, percent) {
+      if (!bar) return;
+      bar.querySelector(".progress-bar-inner").style.width = percent + "%";
+      bar.querySelector("span").textContent = percent + " %";
+    }
+
+    function setText(text) {
+      // DSM 6: a bare text node, followed by the bar.
+      const body = isExt() ? content() && content().firstChild : element().querySelector(".v-notification-body");
+      if (body) body.textContent = text;
+      align();
+    }
+
+    return {
+      show(percent) {
+        if (!shown) {
+          shown = true;
+          box = notify(T("running"), 0);
+        }
+        if (!element() || percent === null) return;
+        setBar(element().querySelector(".sds-darkmode-progress") || addBar(), percent);
+      },
+      done() {
+        if (!element()) return;
+        setBar(element().querySelector(".sds-darkmode-progress"), 100);
+        setText(T("done"));
+        const finished = box;
+        setTimeout(() => { if (box === finished) close(); }, 6000);
+      },
+      fail() {
+        if (!element()) return;
+        const bar = element().querySelector(".sds-darkmode-progress");
+        if (bar) bar.remove();
+        setText(T("failed"));
+        box = null;  // stays open until the user closes it
+      },
+      close: close
+    };
+  })();
+
+  // --------------------------------------------------------------------------
   // Theme: user choice, stylesheet switch and stylesheet freshness
   // --------------------------------------------------------------------------
 
@@ -794,11 +885,13 @@ if (!SYNO.SDS.DarkMode.start) (function () {
 
     // Build state on the NAS: "running", "ok", "failed" or "unknown".
     let logFile = null;  // reported by the NAS since 1.0.8
+    let percent = null;  // of a running build, null while unknown
 
     async function buildState() {
       try {
         const res = await fetch(DM.BASE + "status.json?_=" + Date.now(), { credentials: "same-origin" });
         const info = await res.json();
+        percent = info.state === "running" && info.percent >= 0 && info.percent < 100 ? Math.floor(info.percent) : null;
         if (typeof info.log === "string" && /^\/[\w@./-]+$/.test(info.log)) logFile = info.log;
         // A build that was killed (package update) leaves "running" behind.
         if (info.state === "running" && Date.now() / 1000 - info.time > 30 * 60) return "failed";
@@ -891,8 +984,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       // does not change when the NAS rebuilds the file: browsers may keep an
       // older build. Swap it for the current one.
       if (build) useBuild(build);
-      const known = new Set((manifest.hrefs || []).map(h => h.replace(/^(\.?\/)+/, "")));
-      const missing = loadedSheets().filter(h => !known.has(h));
+      const missing = missingSheets(manifest);
       // The NAS rebuilds when a stylesheet is new (new URL) or changed on disk
       // under the same URL; it answers quickly when everything is current.
       let answer;
@@ -908,25 +1000,60 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       } catch (e) { return; }
       if (((answer && answer.started) || !build) && !waiting) {
         waiting = true;
-        waitForRebuild(build, 0);
+        // Without a build the page can still be dark from the browser's cache
+        // (same version installed again): nothing to announce then.
+        waitForRebuild(build, Date.now(), build ? incomplete(manifest) : !ready());
+      } else if (!waiting) {
+        DM.BuildNotice.done();  // nothing more to come
       }
     }
 
-    // Polls for a new build. The first build on a slow NAS can take minutes.
-    function waitForRebuild(old, attempt) {
-      if (attempt > 360) {
-        waiting = false;
-        return;
-      }
+    // Stylesheets of this page the build on the NAS does not know.
+    function missingSheets(manifest) {
+      const known = new Set((manifest.hrefs || []).map(h => h.replace(/^(\.?\/)+/, "")));
+      return loadedSheets().filter(h => !known.has(h));
+    }
+
+    // DSM 6 loads most stylesheets of the desktop only after the sign-in: a
+    // build made without a browser covers just a few of them, so the next one
+    // is the real first build.
+    function incomplete(manifest) {
+      return missingSheets(manifest).length > (manifest.hrefs || []).length;
+    }
+
+    // Polls for a new build. The first build on a slow NAS can take minutes:
+    // meanwhile DSM stays light, so a notification shows how far it is. Later
+    // builds keep the theme of the last one and stay silent. Only the tiny
+    // status file is asked for while the NAS works.
+    function waitForRebuild(old, started, first) {
       setTimeout(async () => {
-        const build = buildOf(await loadManifest());
-        if (build && build !== old) {
+        const state = await buildState();
+        if (first && state === "running" && isDark()) DM.BuildNotice.show(percent);
+        else if (first && state === "failed") DM.BuildNotice.fail();
+        if (state !== "running") {
+          const manifest = await loadManifest();
+          const build = buildOf(manifest);
+          if (build && build !== old) {
+            waiting = false;
+            useBuild(build);
+            if (incomplete(manifest)) {
+              // The page was open before that build ended. The NAS takes the
+              // next request 30 seconds after the last one (regen.cgi).
+              const wait = Math.max(0, 31000 - (Date.now() - lastCheck));
+              setTimeout(() => { lastCheck = 0; checkFresh(); }, wait);
+            } else if (first) {
+              DM.BuildNotice.done();
+            }
+            return;
+          }
+        }
+        if (state === "off" || Date.now() - started > 30 * 60 * 1000) {
           waiting = false;
-          useBuild(build);
+          DM.BuildNotice.close();
           return;
         }
-        waitForRebuild(old, attempt + 1);
-      }, 5000);
+        waitForRebuild(old, started, first);
+      }, first ? 2000 : 5000);
     }
 
     function currentHref() {
@@ -990,6 +1117,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       ready: ready,
       buildState: buildState,
       logFile: () => logFile,
+      percent: () => percent,
       checkFresh: checkFresh,
       onChange: fn => listeners.push(fn)
     };
@@ -1337,7 +1465,8 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       const key = state === "failed" ? "failed" : "preparing";
       const pkg = SYNO.SDS.DarkMode.BASE.replace(/\/$/, "").split("/").pop();
       const log = Theme.logFile() || "/var/packages/" + pkg + "/var/regen.log";
-      this.status.setValue(String.format(_TT(SYNO.SDS.DarkMode.APP, "panel", key), log));
+      const percent = key === "preparing" && Theme.percent() !== null ? " (" + Theme.percent() + " %)" : "";
+      this.status.setValue(String.format(_TT(SYNO.SDS.DarkMode.APP, "panel", key), log) + percent);
       this.status.show();
       if (this.rendered) this.doLayout();
     }

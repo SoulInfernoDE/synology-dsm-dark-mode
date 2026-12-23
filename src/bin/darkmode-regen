@@ -53,7 +53,7 @@ if [ "${1:-}" = "--off" ]; then
     cat "$TARGET/share/base.css"
     echo "@media (prefers-color-scheme: dark){}"
   } > "$UI/style.css.tmp" && mv "$UI/style.css.tmp" "$UI/style.css"
-  rm -f "$UI/style.css.gz"
+  rm -f "$UI/style.css.gz" "$UI/status.json.tmp"
   printf '{"state":"off","time":%s}\n' "$(date +%s)" > "$UI/status.json"
   exit 0
 fi
@@ -101,7 +101,8 @@ trap 'exit 1' INT TERM
 
 # Build state for the desktop script (ui/status.json, readable by every
 # signed-in user): "running", "ok" or "failed". Details stay in the log, whose
-# place the menu names (DSM 6 keeps it in etc, not var).
+# place the menu names (DSM 6 keeps it in etc, not var). While it works, the
+# generator adds the percentage ("percent").
 status() {
   printf '{"state":"%s","time":%s,"log":"%s"}\n' "$1" "$(date +%s)" "$LOG" > "$UI/status.json.tmp" \
     && mv "$UI/status.json.tmp" "$UI/status.json"
@@ -206,6 +207,7 @@ if py "$TARGET/lib/darkgen.py" "$@" \
      --extra "$TARGET/share/extra.css" \
      --cache "$VAR/img-cache" \
      --manifest "$UI/manifest.json" \
+     --status "$UI/status.json" \
      --out "$UI/style.css" 2>> "$LOG"; then
   log "stylesheet rebuilt"
   status ok

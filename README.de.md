@@ -180,6 +180,16 @@ bleiben grau, wenn die übrigen blau sind), die Auswahl nach einem Neuladen,
 helles Design unverändert. DSM 6 zeichnet seine Knöpfe mit einem festen Rahmen;
 dort hat das Menü keine Einstellungen für Knöpfe.
 
+Seit 1.0.11 (DSM 6.2.4 und 7.4.1): eine Benachrichtigung mit Fortschrittsbalken,
+während das Design zum ersten Mal erstellt wird. Geprüft mit leerem
+Bildzwischenspeicher und offenem Browser: DSM wird von selbst dunkel, die
+Benachrichtigung meldet das und schließt sich. Die Anzeige kostet keine messbare
+Zeit (5,2 s mit und ohne sie, wenn die Bilder schon zwischengespeichert sind).
+Der Generator läuft mit niedrigerer Priorität. Wird das Paket während der
+Erstellung angehalten, bleibt kein Prozess zurück. Unter DSM 6 folgt der
+vollständige Aufbau jetzt in derselben Sitzung, wenn sich ein Administrator
+anmeldet, während der kurze erste läuft.
+
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
 - Die Ladereihenfolge der Modul-Stylesheets ist komplett anders. Der
@@ -242,9 +252,11 @@ importiertes Zertifikat geht auch die Vertrauensstufe *Jeder Herausgeber*. Mit
 `build.sh` das DSM-6-Paket selbst mit `tools/sign-spk.py`.
 
 Die erste Erstellung dauert einige Sekunden, auf langsameren Modellen bis zu
-einigen Minuten; bis dahin bleibt DSM hell, und das Menü in der Taskleiste
-zeigt, dass das Design erstellt wird. Kann es nicht erstellt werden, steht das
-im Menü, zusammen mit der Protokolldatei
+einigen Minuten; bis dahin bleibt DSM hell, und eine Benachrichtigung auf dem
+Desktop zeigt den Fortschritt, ebenso das Menü in der Taskleiste. Unter DSM 6
+wird der größte Teil des Designs nach einer Neuinstallation erst erstellt, wenn
+sich zum ersten Mal ein Administrator anmeldet; bis dahin ist nur ein Teil des
+Desktops dunkel. Kann das Design nicht erstellt werden, steht das im Menü, zusammen mit der Protokolldatei
 (`/var/packages/<Paket>/var/regen.log`, unter DSM 6 in `etc` statt `var`).
 
 ## Grenzen

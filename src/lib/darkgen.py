@@ -660,10 +660,70 @@ def transform_colors(value, role, ctx, button=False):
     return "".join(out)
 
 
+class Progress:
+    """Percentage of a running build, added to the package's status.json.
+
+    The desktop shows it while the first build runs. Recoloring images takes
+    most of the time, so every image reference counts as one step and a
+    stylesheet as one step per 8000 characters. The small file is written every
+    two seconds at most, which costs nothing measurable.
+    """
+
+    INTERVAL = 2.0
+    IMAGE_REF_RE = re.compile(r"url\((?!\s*[\"']?data:)", re.I)
+
+    def __init__(self, path=None, sheets=()):
+        self.path = path
+        self.info = {}
+        self.done = self.end = 0
+        self.percent = -1
+        self.written = 0.0
+        self.total = sum(self.steps(css) for css in sheets) or 1
+        if path:
+            try:
+                with io.open(path, encoding="utf-8") as f:
+                    self.info = json.load(f)
+            except (IOError, OSError, ValueError):
+                self.path = None
+        if not isinstance(self.info, dict):
+            self.path = None
+
+    def steps(self, css):
+        return 1 + len(css) // 8000 + len(self.IMAGE_REF_RE.findall(css))
+
+    def sheet(self, css):
+        """The next stylesheet begins: its steps end at self.end."""
+        self.done = self.end
+        self.end += self.steps(css)
+
+    def tick(self):
+        if self.path is None or self.done >= self.end:
+            return
+        self.done += 1
+        now = time.time()
+        # A clock that was set back must not stop the display.
+        if 0 <= now - self.written < self.INTERVAL:
+            return
+        self.written = now
+        # 100 is for the finished build only.
+        percent = min(99, self.done * 100 // self.total)
+        if percent == self.percent:
+            return
+        self.percent = percent
+        self.info["percent"] = percent
+        try:
+            with open(self.path + ".tmp", "wb") as f:
+                f.write(json.dumps(self.info).encode("utf-8"))
+            replace_file(self.path + ".tmp", self.path)
+        except (IOError, OSError):
+            self.path = None  # only the display is missing then
+
+
 class Images:
     """Dark variants of referenced interface images, written next to the CSS."""
 
-    def __init__(self, root, out_dir, cache_dir=None):
+    def __init__(self, root, out_dir, cache_dir=None, progress=None):
+        self.progress = progress or Progress()
         self.root = root
         self.out_dir = out_dir
         self.cache_dir = cache_dir
@@ -679,6 +739,7 @@ class Images:
 
     def variant(self, web):
         """Return the published name of the dark variant of web path, or None."""
+        self.progress.tick()
         if not self.out_dir:
             return None
         if web in self.done:
@@ -1052,6 +1113,7 @@ def main(argv=None):
     ap.add_argument("--cache", help="directory to cache recolored images between runs")
     ap.add_argument("--manifest", help="write the list of processed stylesheets as JSON")
     ap.add_argument("--own-dir", default=OWN_DIR, help="web path of this package's UI folder (skipped as input)")
+    ap.add_argument("--status", help="JSON file that gets the percentage of the running build")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
@@ -1080,13 +1142,16 @@ def main(argv=None):
             sheets.append((p, data.decode("utf-8", "replace")))
 
     started = time.time()
-    images = Images(args.root, os.path.join(os.path.dirname(os.path.abspath(args.out)), IMG_DIR), args.cache)
+    progress = Progress(args.status, [c for _, c in sheets])
+    images = Images(args.root, os.path.join(os.path.dirname(os.path.abspath(args.out)), IMG_DIR), args.cache, progress)
     gen = Generator(Context(collect_root_vars([c for _, c in sheets])), images)
     body = []
     skipped = []
     for p, css in sheets:
         chunk = []
         broken = gen.stats["broken"]
+        progress.sheet(css)
+        progress.tick()
         try:
             gen.convert_sheet(css, p, chunk)
         except Exception as e:  # one unreadable stylesheet must not stop the build
@@ -1153,4 +1218,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # The build may take minutes of one processor core on a small NAS: let
+    # everything else go first.
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     sys.exit(main())

@@ -455,6 +455,72 @@ JS
   t "the same colors in the browser, choice, saving" "$(node buttons.js "$ROOT/src/ui/DarkMode.core.js")" "$(fill 1) | $(hover 2.5) |  |  |  | $rest | normal:default | strong:0.16 | normal:default | normal:default | blue:default#006dcc | subtle:0.08 | normal:default | buttons=blue,buttons=subtle,buttons=normal"
 fi
 
+echo "== Progress of the first build"
+cat >progress.py <<'PYEOF'
+from __future__ import print_function
+import json, os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import darkgen
+def write(text):
+    with open("st.json", "w") as f:
+        f.write(text)
+def read():
+    with open("st.json") as f:
+        return json.load(f)
+sheets = ["a{background:url(a.png)}" * 30, "b{background:url('data:image/png;base64,xx')}", "c{background:url(\"c.svg\")}" * 60]
+now = [1000.0]
+darkgen.time.time = lambda: now[0]
+write('{"state":"running","time":7,"log":"/x"}')
+p = darkgen.Progress("st.json", sheets)
+seen = []
+for css in sheets:
+    p.sheet(css)
+    for _ in range(p.steps(css) + 5):  # more than announced: stays inside the sheet's share
+        p.tick(); now[0] += 0.5
+        seen.append(read().get("percent", -1))
+info = read()
+print(p.total, sorted(seen) == seen, seen[0], seen[-1], info["state"], info["time"], info["log"], len(set(seen)) <= 50)
+now[0] = 0.0  # clock set back
+p.sheet(sheets[0]); p.done = 0; p.end = 9; p.percent = -1; p.tick(); print(read()["percent"])
+write("broken"); q = darkgen.Progress("st.json", sheets); q.sheet(sheets[0]); q.tick(); print(open("st.json").read())
+q = darkgen.Progress(None, sheets); q.sheet(sheets[0]); q.tick(); print("none")
+os.remove("st.json"); q = darkgen.Progress("st.json", sheets); q.sheet(sheets[0]); q.tick(); print(os.path.exists("st.json"))
+PYEOF
+t "percentage of the build" "$($PY progress.py "$ROOT/src/lib" | tr '\n' ';')" "93 True 1 99 running 7 /x True;1;broken;none;False;"
+if command -v node >/dev/null; then
+  cat >notice.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const from = src.indexOf("SYNO.SDS.DarkMode.BuildNotice = (function");
+const code = src.slice(from, src.indexOf("// ------", from)), timers = [];
+function page(vue) {
+  const log = [], node = { textContent: "" };
+  class Element { remove() { root.bar = null; } constructor() { this.isConnected = true; this.parts = {}; this.style = {}; }
+    querySelector(q) { if (q === ".sds-darkmode-progress") return this.bar || null; return this.parts[q] = this.parts[q] || new Element(); }
+    appendChild(e) { root.bar = e; } }
+  let root = null;
+  const NotifyMgr = { notifyMsg: (app, title, text, ms) => { log.push(text + ":" + ms); if (!vue) return undefined;
+    root = new Element(); const el = root; if (vue === "ext") { el.firstChild = node; return { el: { dom: el }, body: { dom: el }, close() {} }; } return { $el: el, close() { el.isConnected = false; log.push("closed"); } }; }, alignAll() {} };
+  const SYNO = { SDS: { DarkMode: { APP: "app" }, [vue === "ext" ? "SystemTray" : "NotifyMgr"]: NotifyMgr } };
+  new Function("SYNO", "_TT", "Element", "document", "setTimeout", code)(SYNO, (a, s, k) => k, Element, { createElement: () => new Element() }, f => timers.push(f));
+  return { n: SYNO.SDS.DarkMode.BuildNotice, log, ext: () => node.textContent, body: () => root.parts[".v-notification-body"].textContent, bar: () => root && root.bar ? root.bar.querySelector("span").textContent : "no bar", user: () => { root.isConnected = false; } };
+}
+const out = [];
+let p = page(true); p.n.show(null); out.push(p.bar()); p.n.show(12); p.n.show(40); out.push(p.bar()); p.n.done(); out.push(p.body(), p.bar(), p.log.join(",")); timers.forEach(f => f()); out.push(p.log.join(","));
+p = page(true); p.n.show(5); p.user(); p.n.show(9); p.n.done(); out.push(p.log.join(","));
+p = page(true); p.n.show(5); p.n.fail(); p.n.fail(); out.push(p.body(), p.bar(), p.log.join(","));
+p = page(true); p.n.done(); p.n.close(); out.push(p.log.join(",") || "silent");
+p = page(false); p.n.show(5); p.n.show(9); p.n.done(); out.push(p.log.join(","));
+p = page("ext"); p.n.show(5); p.n.show(9); out.push(p.bar()); p.n.done(); out.push(p.ext(), p.bar(), p.log.join(","));
+console.log(out.join(" | "));
+JS
+  t "notification of the first build" "$(node notice.js "$ROOT/src/ui/DarkMode.core.js")" "no bar | 40 % | done | 100 % | running:0 | running:0,closed | running:0 | failed | no bar | running:0 | silent | running:0 | 9 % | done | 100 % | running:0"
+fi
+t "build texts in the catalogs and preloaded" "$(for k in title running done failed; do
+  for f in enu ger; do sed -n '/^\[build\]/,/^\[/p' "$ROOT/src/ui/texts/$f/strings" | grep -c "^$k="; done
+  grep -c "\"build:$k\"" "$ROOT/src/ui/config"
+done | tr -d '\n')" "111111111111"
+
 echo "== Charts of DSM 6 (Flotr)"
 if command -v node >/dev/null; then
   cat >flotr.js <<'JS'
