@@ -94,6 +94,11 @@ trap 'rm -rf "$LOCK"' EXIT
 # A trap on INT/TERM replaces the default, so end explicitly (package stop).
 trap 'exit 1' INT TERM
 
+# The package was stopped before this run got the lock: --off found no build to
+# end then, so leave its stylesheet alone. The flag is checked after the PID is
+# written, so a stop that comes later finds this run and ends it.
+[ -f "$VAR/enabled" ] || exit 0
+
 # Build state for the desktop script (ui/status.json, readable by every
 # signed-in user): "running", "ok" or "failed". Details stay in the log, whose
 # place the menu names (DSM 6 keeps it in etc, not var).

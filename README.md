@@ -147,6 +147,14 @@ own copy of Log Center), checkboxes, radio buttons and tabs, window border,
 light mode. `tests/run.sh` passes with Python 3 and with Python 2.7 on DSM 6.
 On DSM 7.4.1 the tray, the theme and the charts were checked again.
 
+Since 1.0.9 (DSM 6.2.4 and 7.4.1): the three corrections from the review of the
+SynoCommunity package are part of the project. **Open** in Package Center shows
+the appearance menu, and the menu stays closed after a login or a reload.
+Stopping the package right after its start keeps the theme off (eight quick
+start/stop rounds). The generator reads files only from the DSM web root and
+from installed packages, no longer from other folders of a volume. Checked with
+an update from 1.0.8 on both versions.
+
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 
 - The load order of the module stylesheets is completely different. The

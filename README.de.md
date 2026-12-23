@@ -159,6 +159,14 @@ Optionsfelder und Registerkarten, Fensterrahmen, helles Design.
 `tests/run.sh` läuft mit Python 3 und mit Python 2.7 unter DSM 6 durch. Unter
 DSM 7.4.1 wurden Taskleiste, Design und Diagramme erneut geprüft.
 
+Seit 1.0.9 (DSM 6.2.4 und 7.4.1): Die drei Korrekturen aus der Prüfung des
+SynoCommunity-Pakets gehören jetzt zum Projekt. **Öffnen** im Paket-Zentrum
+zeigt das Darstellungsmenü, nach einer Anmeldung oder einem Neuladen bleibt es
+geschlossen. Wird das Paket direkt nach dem Start angehalten, bleibt das Design
+aus (acht schnelle Start/Stopp-Runden). Der Generator liest Dateien nur noch aus
+dem DSM-Webordner und aus installierten Paketen, nicht mehr aus anderen Ordnern
+eines Volumes. Geprüft mit einem Update von 1.0.8 auf beiden Versionen.
+
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
 - Die Ladereihenfolge der Modul-Stylesheets ist komplett anders. Der

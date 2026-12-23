@@ -170,6 +170,7 @@ for start in none dead empty; do
   for round in $(seq "${ROUNDS:-5}"); do
     rm -rf v builds
     mkdir v
+    touch v/enabled
     echo webman/a.css >v/page-sheets.txt
     [ "$start" = none ] || mkdir v/regen.lock
     [ "$start" = dead ] && echo "$dead" >v/regen.lock/pid
@@ -181,6 +182,13 @@ for start in none dead empty; do
   done
 done
 t "build state names the log file" "$(sed 's/"time":[0-9]*/"time":T/' P/ui/status.json)" "{\"state\":\"ok\",\"time\":T,\"log\":\"$W/v/regen.log\"}"
+rm -rf v builds
+mkdir v
+echo webman/a.css >v/page-sheets.txt
+echo off >P/ui/style.css
+echo off >P/ui/status.json
+PATH="$W/nocurl:$PATH" SYNOPKG_PKGDEST="$W/P" SYNOPKG_PKGVAR="$W/v" SYNOPKG_PKGNAME=P sh P/bin/darkmode-regen >/dev/null 2>&1
+t "package stopped before the build: no build, theme stays off" "$(ls builds 2>/dev/null)$(cat P/ui/style.css P/ui/status.json | tr '\n' ' ')$(ls v | grep -c lock)" "off off 0"
 
 echo "== Borders"
 mkdir -p gen/scripts
@@ -225,6 +233,25 @@ console.log([borderColor("var(--a-border__b)"), borderColor("var(--w) solid var(
 JS
   t "the same rules in the browser" "$(node borders.js "$ROOT/src/ui/DarkMode.core.js")" "var(--a-border__b--dsmdark-color, #c6d4e0) | var(--c) | #c6d4e0 | rgba(0, 0, 0, 0) | var(--c, rgba(1, 2, 3, .5)) | currentcolor | #fff |  | currentcolor | var(--y--dsmdark-color, var(--y))"
 fi
+
+echo "== Files the generator may read"
+cat >paths.py <<'PY'
+from __future__ import print_function
+import os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import darkgen
+real = os.path.realpath
+os.path.isfile = lambda p: True
+for target in ("/usr/syno/synoman/scripts/a.css", "/volume1/@appstore/Pkg/ui/a.css", "/volumeUSB1/@appstore/Pkg/ui/a.css",
+               "/usr/local/packages/@appstore/Pkg/ui/a.css", "/usr/syno/synoman-other/a.css", "/etc/shadow",
+               "/volume1/homes/bob/a.css", "/volume1/share/@appstore/Pkg/a.css", "/volume1/@appstore/a.css",
+               "/var/packages/Pkg/etc/a.css"):
+    os.path.realpath = lambda p, t=target: "/usr/syno/synoman" if p == "/usr/syno/synoman" else t
+    print("yes" if darkgen.resolve("/usr/syno/synoman", "x.css") else "no", end=" ")
+os.path.realpath = real
+PY
+t "web root and installed packages only" "$($PY paths.py "${DARKIMG_DIR:-$ROOT/src/lib}")" "yes yes yes yes no no no no no no "
 
 echo "== Broken stylesheets of other packages"
 # Each one is followed by a good stylesheet and the hand-written rules, which
