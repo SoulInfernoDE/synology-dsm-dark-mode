@@ -212,7 +212,7 @@ t "no border width or style in the dark rules" "$(sed '/hand-written/,$d' gen/ou
 t "border from a variable" "$(rule '.win .head')" "--win-border__head:1px solid rgba(59,69,78,0.5);--win-border__head--dsmdark-color:rgba(59,69,78,0.5);border-bottom-color:var(--win-border__head--dsmdark-color, #3b454e)"
 t "border removed" "$(rule '.win.widget .head')" "border-color:currentcolor;background-color:transparent;background-image:none"
 t "variable turned off" "$(rule '.win.eula .head')" "--win-border__head:none;--win-border__head--dsmdark-color:currentcolor"
-t "width and color from variables" "$(rule .btn)" "--btn-border-color:rgba(198,212,224,0);border-color:var(--btn-border-color)"
+t "width and color from variables" "$(rule .btn)" "--btn-border-color:var(--dsm-dark-button-border-rest,rgba(198,212,224,0));border-color:var(--btn-border-color)"
 t "variable named after a color picker" "$(rule .picker)" "--color-picker-border:1px dashed #3b454e;--color-picker-border--dsmdark-color:#3b454e;border-color:var(--color-picker-border--dsmdark-color, #3b454e)"
 t "plain border" "$(rule .line)" "border-color:#3b454e"
 t "unknown variable, important" "$(rule .late)" "border-color:var(--elsewhere-border--dsmdark-color, #3b454e) !important"
@@ -373,6 +373,86 @@ console.log(out.join(" | "));
 JS
   d="off #6f7f8f"
   t "choice, color check, saving" "$(node window.js "$ROOT/src/ui/DarkMode.core.js")" "$d | on #aabbcc | $d | $d | $d | $d | $d | $d | $d | $d | on #112233 | windowBorder=on | off #112233 | windowBorder=on,windowBorderColor=#112233,windowBorder=off"
+fi
+
+echo "== Buttons"
+mkdir -p btn/scripts
+cat >btn/scripts/b.css <<'CSS'
+.a-button{border:solid 1px rgba(198,212,224,0);background-color:rgba(198,212,224,0.4)}
+.a-button:hover,.x .b-btn{border-color:rgba(124,138,152,0.4);background:rgba(198,212,224,0.6)}
+.blue-btn{background-color:#057feb;border-color:rgba(198,212,224,0.7)}
+.blue-btn .split{background-color:rgba(255,255,255,0.4)}
+.a-button-menu .sep,.c-btn .line{background-color:rgba(198,212,224,0.4)}
+.mix-btn,.mix{background-color:rgba(198,212,224,0.4)}
+.v{--v-button-grey-bkg-color--normal: rgba(198, 212, 224, 0.4);--v-button-grey-bkg-color__split--normal: rgba(198, 212, 224, 0.9);--v-button-grey-border-color--hover: rgba(124, 138, 152, 0.4);--v-button-border-action-bkg-color__split--normal: rgba(198, 212, 224, 0.9)}
+CSS
+echo scripts/b.css >btn/list
+$PY -B "${DARKGEN:-$ROOT/src/lib/darkgen.py}" --root btn --list btn/list --out btn/out.css --quiet
+veil() { echo "rgba(198,212,224,calc(var(--dsm-dark-button,0.12)*$1))"; }
+fill() { echo "var(--dsm-dark-button-fill,$(veil "$1"))"; }
+rest="var(--dsm-dark-button-border-rest,rgba(198,212,224,0))"
+hover() { echo "var(--dsm-dark-button-border,$(veil "$1"))"; }
+brule() { sed 's/:not(#dsmdark)//g' btn/out.css | grep -F "$1{" | head -1 | sed 's/^[^{]*{//; s/}$//'; }
+t "button at rest" "$(brule .a-button)" "border-color:$rest;background-color:$(fill 1)"
+t "button under the mouse" "$(brule '.a-button:hover,.x .b-btn')" "border-color:$(hover 2.5);background-color:$(fill 1.5);background-image:none"
+t "colored and outlined buttons, separators, mixed rules stay" "$(for s in .blue-btn '.blue-btn .split' '.a-button-menu .sep,.c-btn .line' .mix-btn,.mix; do brule "$s"; done >btn/stay; grep -c color btn/stay; grep -c dsm-dark-button btn/stay)" "4
+0"
+t "button variables" "$(brule .v)" "--v-button-grey-bkg-color--normal:$(fill 1);--v-button-grey-bkg-color__split--normal:var(--dsm-dark-button-split,$(veil 2.25));--v-button-grey-border-color--hover:$(hover 2.5);--v-button-border-action-bkg-color__split--normal:rgba(40,47,52,0.9)"
+t "button texts in the catalogs and preloaded" "$(for k in desc subtle normal strong blue border always sync color; do
+  for f in enu ger; do sed -n '/^\[buttons\]/,/^\[/p' "$ROOT/src/ui/texts/$f/strings" | grep -c "^$k="; done
+  grep -c "\"buttons:$k\"" "$ROOT/src/ui/config"
+done | tr -d '\n')" "111111111111111111111111111"
+if command -v node >/dev/null; then
+  cat >buttons.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const part = (a, b) => { const i = src.indexOf(a); return src.slice(i, src.indexOf(b, i)); };
+const SYNO = { SDS: { DarkMode: { APP: "app" } } };
+new Function("SYNO", part("SYNO.SDS.DarkMode.Palette = (function", "// ------"))(SYNO);
+const P = SYNO.SDS.DarkMode.Palette;
+const out = [P.button("rgba(198, 212, 224, 0.4)", "bg"), P.button("rgba(124, 138, 152, 0.4)", "border"),
+  P.button("rgba(198,212,224,0.7)", "border"), P.button("rgba(255,255,255,0.4)", "bg"), P.button("#c6d4e0", "bg"), P.button("rgba(198,212,224,0)", "border")];
+function page(stored) {
+  const style = {}, saved = [];
+  let attr = null;
+  SYNO.SDS.UserSettings = { getProperty: (a, k) => stored[k], setProperty: (a, k, v) => { saved.push(k + "=" + v); } };
+  const document = { documentElement: { toggleAttribute: (k, on) => { attr = on; }, style: { setProperty: (k, v) => { style[k] = v; }, removeProperty: k => { delete style[k]; } } } };
+  new Function("SYNO", "document", part("SYNO.SDS.DarkMode.Buttons = (function", "// ------"))(SYNO, document);
+  const b = SYNO.SDS.DarkMode.Buttons;
+  b.init();
+  return { b, saved, look: () => b.getLevel() + ":" + (style["--dsm-dark-button"] || "default") + (attr ? style["--dsm-dark-button-fill"] : "") };
+}
+for (const v of [undefined, "strong", "x;}", null]) out.push(page({ buttons: v }).look());
+const p = page({});
+p.b.setLevel("blue"); out.push(p.look()); p.b.setLevel("subtle"); out.push(p.look()); p.b.setLevel("normal"); out.push(p.look(), p.saved.join(","));
+console.log(out.join(" | "));
+JS
+  cat >bborder.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const part = a => { const i = src.indexOf(a); return src.slice(i, src.indexOf("// ------", i)); };
+function page(stored) {
+  const style = {}, saved = [];
+  const SYNO = { SDS: { DarkMode: { APP: "app" }, UserSettings: { getProperty: (a, k) => stored[k],
+    setProperty: (a, k, v) => { stored[k] = v; saved.push(k + "=" + v); } } } };
+  const document = { documentElement: { toggleAttribute() {}, style: { setProperty: (k, v) => { style[k] = v; }, removeProperty: k => { delete style[k]; } } } };
+  for (const name of ["WindowBorder", "Buttons", "ButtonBorder"]) new Function("SYNO", "document", part("SYNO.SDS.DarkMode." + name + " = (function"))(SYNO, document);
+  const D = SYNO.SDS.DarkMode;
+  D.WindowBorder.init(); D.Buttons.init(); D.ButtonBorder.init();
+  return { win: D.WindowBorder, lv: D.Buttons, b: D.ButtonBorder, saved, look: () => (style["--dsm-dark-button-border-rest"] || "") + ">" + (style["--dsm-dark-button-border"] || "grey") + "/" + D.ButtonBorder.getColor() };
+}
+const out = [page({}).look(), page({ buttonBorderColor: "red;}" }).look(), page({ buttonBorderSync: "on" }).look()];
+const p = page({ windowBorderColor: "#000000" });
+p.b.setSynced(true); out.push(p.look());
+p.win.setColor("#ffffff", false); out.push(p.look());
+p.b.setSynced(false); out.push(p.look());
+p.b.setColor("#0000FF", false); p.win.setColor("#112233", false); out.push(p.look(), p.saved.join(","));
+p.b.setColor("#0000ff", true); p.b.setSynced(true); out.push(p.look()); p.b.setSynced(false); out.push(p.look(), p.saved.join(","));
+const q = page({ buttons: "blue" });
+out.push(q.look()); q.b.setAlways(true); out.push(q.look()); q.lv.setLevel("strong"); out.push(q.look());
+q.b.setColor("#0000ff", true); out.push(q.look()); q.b.setAlways(false); out.push(q.look(), q.saved.join(","));
+console.log(out.join(" | "));
+JS
+  t "frame: at rest, grey, blue, own color or the one of the window border" "$(node bborder.js "$ROOT/src/ui/DarkMode.core.js")" ">grey/#656b70 | >grey/#656b70 | >#6f7f8f/#6f7f8f | >#000000/#000000 | >#ffffff/#ffffff | >grey/#656b70 | >#0000ff/#0000ff | buttonBorderSync=on,buttonBorderSync=off | >#112233/#112233 | >#0000ff/#0000ff | buttonBorderSync=on,buttonBorderSync=off,buttonBorderColor=#0000ff,buttonBorderSync=on,buttonBorderSync=off | >#005299/#005299 | #005299>#005299/#005299 | #71787e>#aaaeb2/#71787e | #0000ff>#6666ff/#0000ff | >#0000ff/#0000ff | buttonBorderAlways=on,buttons=strong,buttonBorderColor=#0000ff,buttonBorderAlways=off"
+  t "the same colors in the browser, choice, saving" "$(node buttons.js "$ROOT/src/ui/DarkMode.core.js")" "$(fill 1) | $(hover 2.5) |  |  |  | $rest | normal:default | strong:0.16 | normal:default | normal:default | blue:default#006dcc | subtle:0.08 | normal:default | buttons=blue,buttons=subtle,buttons=normal"
 fi
 
 echo "== Charts of DSM 6 (Flotr)"

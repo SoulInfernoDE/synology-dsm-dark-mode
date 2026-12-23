@@ -20,6 +20,10 @@ updates).
 - Optional **border around windows and dialogs** in a color of your choice, so
   dark windows stand out from a dark wallpaper (off by default, per user, in the
   same menu; only in the dark theme).
+- **Look of the grey buttons** (DSM 7, only in the dark theme): **Subtle**,
+  **Normal**, **Strong** or **Blue**, each shown as a preview in the menu. The
+  frame a button gets under the mouse can stay visible all the time and can have
+  its own color or the one of the window border.
 - Charts (ECharts, e.g. Resource Monitor; Flotr on DSM 6) are themed through
   their own color options, not with an inverting filter: series colors stay as
   they are.
@@ -31,7 +35,7 @@ updates).
 
 | Resource Monitor | Appearance menu in the taskbar |
 | --- | --- |
-| ![Resource Monitor in dark mode](docs/screenshots/resource-monitor-en.png) | ![Appearance menu with Automatic, Light and Dark and the window border](docs/screenshots/appearance-menu-en.png) |
+| ![Resource Monitor in dark mode](docs/screenshots/resource-monitor-en.png) | ![Appearance menu with Automatic, Light and Dark, the window border and the look of the buttons](docs/screenshots/appearance-menu-en.png) |
 
 ## How it works
 
@@ -154,6 +158,14 @@ Stopping the package right after its start keeps the theme off (eight quick
 start/stop rounds). The generator reads files only from the DSM web root and
 from installed packages, no longer from other folders of a volume. Checked with
 an update from 1.0.8 on both versions.
+
+Since 1.0.10 (DSM 6.2.4 and 7.4.1): grey buttons stand out from the dark
+surface (contrast 1.33 instead of 1.08; DSM's light theme has 1.17), and their
+look can be chosen in the appearance menu. Checked on DSM 7.4.1 in Package
+Center, File Station and Container Manager: every choice at rest and under the
+mouse, disabled buttons and button groups (both stay grey when the others are
+blue), the choice after a reload, light theme unchanged. DSM 6 draws its buttons
+with a solid border; there the menu has no button settings.
 
 What changed from 7.2.2 to 7.4.1 and how the package copes with it:
 

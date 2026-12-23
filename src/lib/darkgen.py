@@ -303,6 +303,44 @@ def transform(rgba, role):
     return r2, g2, b2, a
 
 
+# Grey buttons are a translucent light grey on white (rgba(198,212,224,.4)).
+# Darkened like a surface they almost vanish, so on buttons this grey stays a
+# light veil. Its strength is a variable: the user picks it in the taskbar menu
+# (Buttons in DarkMode.core.js, which holds the same rule for runtime styles).
+# Two more variables replace the veil when the user wants blue buttons.
+BUTTON_VAR = "--dsm-dark-button"
+FILL_VAR = "--dsm-dark-button-fill"
+SPLIT_VAR = "--dsm-dark-button-split"  # line before the arrow of a split button
+SPLIT_ALPHA = 0.8
+BUTTON_STRENGTH = "0.12"
+BUTTON_ALPHA = 0.4         # DSM's alpha of a button at rest
+BUTTON_FRAME = 2.5         # hover frame, relative to the fill
+# Color of that frame, if the user chose one, and the frame at rest, invisible
+# in DSM (ButtonBorder in DarkMode.core.js).
+FRAME_VAR = "--dsm-dark-button-border"
+REST_VAR = "--dsm-dark-button-border-rest"
+BUTTON_RE = re.compile(r"button|btn", re.I)
+# Outlined buttons have a visible border; file inputs are fields.
+NO_BUTTON_VAR_RE = re.compile(r"border-action|__input", re.I)
+
+
+def button_color(rgba, role):
+    """What a translucent light grey of a button becomes, else None."""
+    r, g, b, a = rgba
+    if a >= 0.999 or role not in ("bg", "border") or (a <= 0 and role == "bg"):
+        return None
+    L, C, _h = rgb_to_oklch(r, g, b)
+    if C >= NEUTRAL_CHROMA or not 0.5 <= L < (0.95 if role == "bg" or a <= 0 else 0.8):
+        return None
+    if a <= 0:
+        return "var(%s,rgba(%d,%d,%d,0))" % (REST_VAR, r, g, b)
+    factor = a / BUTTON_ALPHA * (BUTTON_FRAME if role == "border" else 1)
+    veil = "rgba(198,212,224,calc(var(%s,%s)*%s))" % (
+        BUTTON_VAR, BUTTON_STRENGTH, ("%.3f" % factor).rstrip("0").rstrip("."))
+    var = FRAME_VAR if role == "border" else SPLIT_VAR if a >= SPLIT_ALPHA else FILL_VAR
+    return "var(%s,%s)" % (var, veil)
+
+
 # --------------------------------------------------------------------------
 # CSS reading helpers
 # --------------------------------------------------------------------------
@@ -594,7 +632,13 @@ class Context:
         return value if parse_color(value) else None
 
 
-def transform_colors(value, role, ctx):
+def is_button_rule(prelude):
+    """True if every selector of the rule ends in a button."""
+    subjects = [re.split(r"[\s>+~]+", s.strip())[-1] for s in split_top(prelude, ",")]
+    return bool(subjects) and all(BUTTON_RE.search(s) for s in subjects)
+
+
+def transform_colors(value, role, ctx, button=False):
     """Replace every color literal (and resolvable global var) in value."""
     if ctx is not None:
         def sub_var(m):
@@ -606,7 +650,9 @@ def transform_colors(value, role, ctx):
 
     def sub(m):
         c = parse_color(m.group(0))
-        return format_color(*transform(c, role)) if c else m.group(0)
+        if not c:
+            return m.group(0)
+        return (button and button_color(c, role)) or format_color(*transform(c, role))
     for m in URL_RE.finditer(value):
         out += [COLOR_RE.sub(sub, value[pos:m.start()]), m.group(0)]
         pos = m.end()
@@ -779,7 +825,7 @@ class Generator:
         self.images = images
         self.stats = {"rules": 0, "decls": 0, "files": 0, "broken": 0}
 
-    def convert_decls(self, body, base_dir):
+    def convert_decls(self, body, base_dir, button=False):
         out = []
         for raw in split_top(body, ";"):
             if ":" not in raw:
@@ -794,17 +840,17 @@ class Generator:
             if m:
                 important = " !important"
                 value = value[:m.start()].strip()
-            for p, v in self.convert_one(prop, value, base_dir):
+            for p, v in self.convert_one(prop, value, base_dir, button):
                 out.append("%s:%s%s" % (p, v, important))
         return out
 
-    def convert_one(self, prop, value, base_dir):
+    def convert_one(self, prop, value, base_dir, button=False):
         ctx = self.ctx
         if prop.startswith("--"):
             role = custom_prop_role(prop)
             res = []
             if COLOR_RE.search(value) or VAR_RE.search(value):
-                new = transform_colors(value, role, ctx)
+                new = transform_colors(value, role, ctx, BUTTON_RE.search(prop) and not NO_BUTTON_VAR_RE.search(prop))
                 if new != value or COLOR_RE.search(value):
                     res.append((prop, absolutize_urls(new, base_dir, self.images)))
             elif value.lower() == "none":
@@ -824,7 +870,7 @@ class Generator:
         if prop in TEXT_PROPS:
             return [(prop, transform_colors(value, "text", ctx))]
         if prop == "background-color":
-            return [(prop, transform_colors(value, "bg", ctx))]
+            return [(prop, transform_colors(value, "bg", ctx, button))]
         if prop == "background-image":
             return [(prop, absolutize_urls(transform_colors(value, "bg", ctx), base_dir, self.images))]
         if prop == "background":
@@ -833,11 +879,11 @@ class Generator:
                 # the variable itself gets a dark value where it is defined.
                 return [(prop, value)]
             images, color = split_background(value)
-            res = [("background-color", transform_colors(color, "bg", ctx) if color else "transparent")]
+            res = [("background-color", transform_colors(color, "bg", ctx, button) if color else "transparent")]
             res.append(("background-image", absolutize_urls(transform_colors(", ".join(images), "bg", ctx), base_dir, self.images)))
             return res
         if prop in BORDER_PROPS:
-            return [(prop, transform_colors(value, "border", ctx))]
+            return [(prop, transform_colors(value, "border", ctx, button))]
         if prop in BORDER_SHORTHANDS:
             longhand = BORDER_SHORTHANDS[prop]
             if value.strip().lower() in ("inherit", "initial", "unset", "revert"):
@@ -847,7 +893,7 @@ class Generator:
             colors = [t for t in split_top(value, " ") if t and (parse_color(t) or t.lower().startswith("var(") or t.lower() in ("transparent", "currentcolor"))]
             if prop == "outline" and not colors:
                 return [(longhand, "currentcolor")]
-            return [(longhand, transform_colors(colors[-1], "border", ctx) if colors else "currentcolor")]
+            return [(longhand, transform_colors(colors[-1], "border", ctx, button) if colors else "currentcolor")]
         if prop in SHADOW_PROPS:
             return [(prop, transform_colors(value, "shadow", ctx))]
         return []
@@ -900,7 +946,7 @@ class Generator:
                 continue
             if "{" in body:
                 continue
-            decls = self.convert_decls(body, base_dir)
+            decls = self.convert_decls(body, base_dir, is_button_rule(prelude))
             if decls:
                 self.stats["rules"] += 1
                 self.stats["decls"] += len(decls)

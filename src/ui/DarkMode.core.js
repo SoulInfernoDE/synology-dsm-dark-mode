@@ -151,7 +151,19 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       return out;
     }
 
-    return { transform: transform };
+    // Grey buttons: see button_color() in darkgen.py.
+    function button(value, role) {
+      const c = role === "bg" || role === "border" ? parse(value) : null;
+      if (!c || c[3] >= 0.999 || (c[3] <= 0 && role === "bg")) return null;
+      const lch = toOklch(c[0], c[1], c[2]);
+      if (lch[1] >= NEUTRAL_CHROMA || lch[0] < 0.5 || lch[0] >= (role === "bg" || c[3] <= 0 ? 0.95 : 0.8)) return null;
+      if (c[3] <= 0) return "var(--dsm-dark-button-border-rest,rgba(" + c.slice(0, 3).join(",") + ",0))";
+      const factor = Math.round(c[3] / 0.4 * (role === "border" ? 2.5 : 1) * 1000) / 1000;
+      const veil = "rgba(198,212,224,calc(var(--dsm-dark-button,0.12)*" + factor + "))";
+      return "var(--dsm-dark-button-" + (role === "border" ? "border" : c[3] >= 0.8 ? "split" : "fill") + "," + veil + ")";
+    }
+
+    return { transform: transform, button: button };
   })();
 
   // --------------------------------------------------------------------------
@@ -415,10 +427,15 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       return COLOR.test(value) && value.replace(COLOR, "").trim() === "" ? value : null;
     }
 
-    function darken(value, role) {
+    // Same choice as is_button_rule() and NO_BUTTON_VAR_RE in darkgen.py.
+    const BUTTON = /button|btn/i;
+    const isButtonRule = selector => splitTop(selector).every(s => BUTTON.test(s.split(/[\s>+~]+/).pop()));
+    const isButtonVariable = name => BUTTON.test(name) && !/border-action|__input/i.test(name);
+
+    function darken(value, role, button) {
       value = value.replace(/var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)/g, (m, name) => resolveVar(name, []) || m);
       return value.split(/(url\((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\))/i).map(part => (/^url\(/i.test(part) ? part
-        : part.replace(COLOR, c => P.transform(c, role)))).join("");
+        : part.replace(COLOR, c => (button && P.button(c, role)) || P.transform(c, role)))).join("");
     }
 
     function tokens(value) {
@@ -491,6 +508,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
           const st = rule.style;
           const decls = [];
           const shorthands = {};
+          const buttons = isButtonRule(rule.selectorText);
           for (let i = 0; i < st.length; i++) {
             const prop = st[i];
             const custom = prop.startsWith("--");
@@ -515,7 +533,8 @@ if (!SYNO.SDS.DarkMode.start) (function () {
               name = BORDER_LONGHANDS[name];
               value = /^(?:inherit|initial|unset|revert)$/i.test(value) ? value : borderColor(value);
             }
-            decls.push(name + ":" + darken(value, role) + priority);
+            const button = custom ? isButtonVariable(prop) : buttons && prop !== "background-image";
+            decls.push(name + ":" + darken(value, role, button) + priority);
           }
           if (decls.length) out.push(splitTop(rule.selectorText).map(boost).join(",") + "{" + decls.join(";") + "}");
         } else if (rule.cssRules && (rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE)) {
@@ -998,6 +1017,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
       const root = document.documentElement;
       root.style.setProperty("--dsm-dark-window-border", color);
       root.toggleAttribute("data-dsm-window-border", enabled);
+      if (DM.ButtonBorder) DM.ButtonBorder.apply();  // may share the color
     }
 
     function save(key, value) {
@@ -1028,6 +1048,123 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   })();
 
   // --------------------------------------------------------------------------
+  // Look of grey buttons in dark mode (per user)
+  // --------------------------------------------------------------------------
+
+  // The dark rules read it from variables (button_color() in darkgen.py), so a
+  // change shows at once. Without a stored choice the variables stay unset and
+  // the rules use their defaults, those of "normal".
+  SYNO.SDS.DarkMode.Buttons = (function () {
+    const DM = SYNO.SDS.DarkMode;
+    const STRENGTH = { subtle: "0.08", strong: "0.16" };
+    const LEVELS = ["subtle", "normal", "strong", "blue"];
+    let level = "normal";
+
+    const valid = value => (LEVELS.indexOf(value) >= 0 ? value : "normal");
+
+    function setVar(name, value) {
+      const style = document.documentElement.style;
+      if (value) style.setProperty(name, value);
+      else style.removeProperty(name);
+    }
+
+    function apply() {
+      const blue = level === "blue";
+      setVar("--dsm-dark-button", STRENGTH[level]);
+      setVar("--dsm-dark-button-fill", blue && "#006dcc");  // DSM's pressed blue, calmer on dark
+      setVar("--dsm-dark-button-split", blue && "rgba(255,255,255,0.4)");
+      // White text on blue, see extra.css.
+      document.documentElement.toggleAttribute("data-dsm-button-blue", blue);
+      if (DM.ButtonBorder) DM.ButtonBorder.apply();
+    }
+
+    return {
+      LEVELS: LEVELS,
+      setVar: setVar,
+      init() {
+        level = valid(SYNO.SDS.UserSettings.getProperty(DM.APP, "buttons"));
+        apply();
+      },
+      getLevel: () => level,
+      setLevel(next) {
+        level = valid(next);
+        apply();
+        SYNO.SDS.UserSettings.setProperty(DM.APP, "buttons", level);
+        SYNO.SDS.UserSettings.syncSave && SYNO.SDS.UserSettings.syncSave();
+      }
+    };
+  })();
+
+  // --------------------------------------------------------------------------
+  // Frame of these buttons (per user)
+  // --------------------------------------------------------------------------
+
+  // DSM shows it under the mouse only; "always" shows it at rest as well. The
+  // color is the user's own or the one of the window border ("synced").
+  // Without a choice it follows the level of the buttons.
+  SYNO.SDS.DarkMode.ButtonBorder = (function () {
+    const DM = SYNO.SDS.DarkMode;
+    // The veil of darkgen.py on the dark surface; on blue, the border of DSM's
+    // own blue buttons when pressed.
+    const DEFAULTS = { subtle: "#5a5e63", normal: "#656b70", strong: "#71787e", blue: "#005299" };
+    let always = false;
+    let synced = false;
+    let color = null;
+
+    const validColor = value => (/^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null);
+    const chosen = () => (synced ? DM.WindowBorder.getColor() : color);
+    const current = () => chosen() || DEFAULTS[DM.Buttons.getLevel()];
+
+    // With a frame at rest, the one under the mouse has to stand out from it.
+    const lighter = hex => "#" + [1, 3, 5].map(i => {
+      const c = parseInt(hex.substr(i, 2), 16);
+      return Math.round(c + (255 - c) * 0.4).toString(16).padStart(2, "0");
+    }).join("");
+
+    function apply() {
+      // Blue buttons darken under the mouse instead (extra.css).
+      const blue = DM.Buttons.getLevel() === "blue" && !chosen();
+      const hover = blue ? current() : always ? lighter(current()) : chosen();
+      DM.Buttons.setVar("--dsm-dark-button-border", hover);
+      DM.Buttons.setVar("--dsm-dark-button-border-rest", always && current());
+    }
+
+    function save(key, value) {
+      SYNO.SDS.UserSettings.setProperty(DM.APP, key, value);
+      SYNO.SDS.UserSettings.syncSave && SYNO.SDS.UserSettings.syncSave();
+    }
+
+    return {
+      init() {
+        always = SYNO.SDS.UserSettings.getProperty(DM.APP, "buttonBorderAlways") === "on";
+        synced = SYNO.SDS.UserSettings.getProperty(DM.APP, "buttonBorderSync") === "on";
+        color = validColor(SYNO.SDS.UserSettings.getProperty(DM.APP, "buttonBorderColor"));
+        apply();
+      },
+      apply: apply,
+      isAlways: () => always,
+      isSynced: () => synced,
+      getColor: current,
+      setAlways(next) {
+        always = !!next;
+        apply();
+        save("buttonBorderAlways", always ? "on" : "off");
+      },
+      setSynced(next) {
+        synced = !!next;
+        apply();
+        save("buttonBorderSync", synced ? "on" : "off");
+      },
+      // "store" is false while the user is still choosing (live preview).
+      setColor(next, store) {
+        color = validColor(next);
+        apply();
+        if (store && color) save("buttonBorderColor", color);
+      }
+    };
+  })();
+
+  // --------------------------------------------------------------------------
   // App instance and taskbar tray
   // --------------------------------------------------------------------------
 
@@ -1045,6 +1182,8 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     }
     SYNO.SDS.DarkMode.Theme.init();
     SYNO.SDS.DarkMode.WindowBorder.init();
+    SYNO.SDS.DarkMode.Buttons.init();
+    SYNO.SDS.DarkMode.ButtonBorder.init();
     // A single object: DSM calls instance.trayItem.open() when the app is
     // started again.
     instance.trayItem = new SYNO.SDS.DarkMode.Tray({ appInstance: instance });
@@ -1101,52 +1240,87 @@ if (!SYNO.SDS.DarkMode.start) (function () {
         }
       }));
       const Border = SYNO.SDS.DarkMode.WindowBorder;
-      this.border = new SYNO.ux.Checkbox({
-        boxLabel: T("border", "enable"),
-        checked: Border.isEnabled(),
-        listeners: {
-          check: (box, checked) => {
-            Border.setEnabled(checked);
-            this.refreshColor();
+      const Buttons = SYNO.SDS.DarkMode.Buttons;
+      const ButtonBorder = SYNO.SDS.DarkMode.ButtonBorder;
+      const text = (sec, key) => Ext.util.Format.htmlEncode(T(sec, key));
+      const box = (cls, html) => ({ xtype: "box", cls: cls, html: html });
+      const checkbox = (label, checked, set) => new SYNO.ux.Checkbox({
+        boxLabel: label,
+        checked: checked,
+        listeners: { check: (field, on) => { set(on); this.refreshColors(); } }
+      });
+      // Sits at the right end of the row of the checkbox before it (base.css).
+      const colorField = (model, label) => {
+        const field = new Ext.BoxComponent({
+          cls: "sds-darkmode-color",
+          html: "<label><span>" + Ext.util.Format.htmlEncode(label) + "</span><input type=\"color\"></label>",
+          listeners: {
+            afterrender: () => {
+              const input = field.el.dom.querySelector("input");
+              const choose = store => { model.setColor(input.value, store); this.refreshColors(); };
+              input.addEventListener("input", () => choose(false));
+              input.addEventListener("change", () => choose(true));
+              this.refreshColors();
+            }
           }
+        });
+        return field;
+      };
+      // Native radio buttons, drawn as one segmented control.
+      // Each one shows the button it stands for.
+      const levels = () => new Ext.BoxComponent({
+        cls: "sds-darkmode-levels",
+        html: Buttons.LEVELS.map(value => "<label><input type=\"radio\" name=\"dsm-dark-buttons\" value=\"" + value + "\""
+          + (value === Buttons.getLevel() ? " checked" : "") + "><span class=\"is-" + value + "\">" + text("buttons", value) + "</span></label>").join(""),
+        listeners: {
+          afterrender: field => field.el.dom.addEventListener("change", e => { Buttons.setLevel(e.target.value); this.refreshColors(); })
         }
       });
-      this.borderColor = new Ext.BoxComponent({
-        cls: "sds-darkmode-color",
-        html: "<label><input type=\"color\"><span>" + Ext.util.Format.htmlEncode(T("border", "color")) + "</span></label>",
-        listeners: {
-          afterrender: () => {
-            const input = this.colorInput();
-            input.value = Border.getColor();
-            input.addEventListener("input", () => Border.setColor(input.value, false));
-            input.addEventListener("change", () => Border.setColor(input.value, true));
-            this.refreshColor();
-          }
-        }
-      });
+      this.borderColor = colorField(Border, T("border", "color"));
+      const settings = [
+        box("sds-darkmode-title", text("panel", "dark")),
+        checkbox(T("border", "enable"), Border.isEnabled(), on => Border.setEnabled(on)),
+        this.borderColor
+      ];
+      // DSM 6 (no getTrayButton) draws its buttons with a solid border.
+      if (config.module.getTrayButton) {
+        this.buttonColor = colorField(ButtonBorder, T("buttons", "color"));
+        settings.push(
+          box("sds-darkmode-label", text("buttons", "desc")),
+          levels(),
+          box("sds-darkmode-label", text("buttons", "border")),
+          checkbox(T("buttons", "always"), ButtonBorder.isAlways(), on => ButtonBorder.setAlways(on)),
+          checkbox(T("buttons", "sync"), ButtonBorder.isSynced(), on => ButtonBorder.setSynced(on)),
+          this.buttonColor
+        );
+      }
       this.callParent([Ext.apply({
         title: T("app", "title"),
         cls: "sds-darkmode-panel",
-        width: 260,
+        width: 320,
         autoHeight: true,
         padding: "8px 16px 12px",
         items: [{ xtype: "syno_displayfield", value: T("panel", "desc"), cls: "sds-darkmode-desc" }]
-          .concat(this.radios, [{ xtype: "box", cls: "sds-darkmode-separator" }, this.border, this.borderColor, this.status = new SYNO.ux.DisplayField({ hidden: true, cls: "sds-darkmode-status" })])
+          .concat(this.radios, settings, [this.status = new SYNO.ux.DisplayField({ hidden: true, cls: "sds-darkmode-status" })])
       }, config)]);
       this.on("beforeshow", this.refreshStatus, this);
       SYNO.SDS.DarkMode.Theme.onChange(() => this.refreshStatus());
     },
 
-    colorInput: function () {
-      return this.borderColor.el.dom.querySelector("input");
-    },
-
-    // The color can only be chosen while the border is on.
-    refreshColor: function () {
-      if (!this.borderColor.rendered) return;
-      const enabled = SYNO.SDS.DarkMode.WindowBorder.isEnabled();
-      this.colorInput().disabled = !enabled;
-      this.borderColor.el[enabled ? "removeClass" : "addClass"]("is-disabled");
+    // A color can only be chosen while something shows it. The button border
+    // may use the color of the window border, even while that border is off.
+    refreshColors: function () {
+      const Win = SYNO.SDS.DarkMode.WindowBorder;
+      const Button = SYNO.SDS.DarkMode.ButtonBorder;
+      const refresh = (field, model, enabled) => {
+        if (!field || !field.rendered) return;
+        const input = field.el.dom.querySelector("input");
+        input.disabled = !enabled;
+        if (input.value !== model.getColor()) input.value = model.getColor();
+        field.el[enabled ? "removeClass" : "addClass"]("is-disabled");
+      };
+      refresh(this.borderColor, Win, Win.isEnabled() || Button.isSynced());
+      refresh(this.buttonColor, Button, !Button.isSynced());
     },
 
     // Explains why DSM stays light while the stylesheet is missing.

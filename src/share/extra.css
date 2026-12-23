@@ -61,3 +61,56 @@ img.dsmdark-icon-plate {
 .ext-el-mask-msg:not(#dsmdark) {
   background-image: none;
 }
+
+/* Blue buttons (chosen in the taskbar menu, see Buttons in DarkMode.core.js):
+   white text like on DSM's own blue buttons. */
+:root[data-dsm-button-blue] .syno-ux-button-default button:not(#dsmdark),
+:root[data-dsm-button-blue] .syno-ux-button-grey button:not(#dsmdark) {
+  color: #fff;
+}
+
+/* Under the mouse and pressed: the next darker blues of DSM's buttons. */
+:root[data-dsm-button-blue] .syno-ux-button:hover,
+:root[data-dsm-button-blue] .v-btn:hover {
+  --dsm-dark-button-fill: #0062b8;
+}
+
+:root[data-dsm-button-blue] .syno-ux-button:active,
+:root[data-dsm-button-blue] .v-btn:active {
+  --dsm-dark-button-fill: #005299;
+}
+
+/* Buttons with only an icon: some of these are mid grey. */
+:root[data-dsm-button-blue] .syno-ux-button-default.x-btn-icon:not(.x-item-disabled) button,
+:root[data-dsm-button-blue] .syno-ux-button-grey.x-btn-icon:not(.x-item-disabled) button {
+  filter: brightness(0) invert(1);
+}
+
+:root[data-dsm-button-blue] .v-btn:not(#dsmdark) {
+  --v-button-grey-color--normal: #fff;
+  --v-button-grey-color--hover: #fff;
+  --v-button-grey-color--active: #fff;
+  --v-button-grey-color--disabled: #fff;
+  --v-button-cancel-color--normal: #fff;
+  --v-button-cancel-color--hover: #fff;
+  --v-button-cancel-color--active: #fff;
+  --v-button-cancel-color--disabled: #fff;
+}
+
+/* Button groups mark the chosen button in the same blue: the others stay grey. */
+.v-btn-group .v-btn,
+.syno-ux-statebuttongroup-left,
+.syno-ux-statebuttongroup-middle,
+.syno-ux-statebuttongroup-right,
+.syno-ux-scheduletable .syno-ux-button {
+  --dsm-dark-button-fill: initial !important;
+}
+
+/* Disabled buttons stay grey and get no permanent frame: DSM dims only their
+   text and icons, which would be hard to see on blue. */
+.x-item-disabled,
+.v-btn-disabled {
+  --dsm-dark-button-fill: initial !important;
+  --dsm-dark-button-split: initial;
+  --dsm-dark-button-border-rest: initial;
+}

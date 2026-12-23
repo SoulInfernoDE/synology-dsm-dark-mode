@@ -5,6 +5,7 @@ title="Appearance"
 preparing="The dark theme is being created on the NAS. After installing or updating the package this can take a few minutes."
 failed="The dark theme could not be created. Details: {0}"
 desc="Color scheme of DSM for your account:"
+dark="Dark mode settings"
 
 [mode]
 auto="Automatic (like the system)"
@@ -12,5 +13,16 @@ light="Light"
 dark="Dark"
 
 [border]
-enable="Border around windows (dark)"
-color="Color of the border"
+enable="Window border"
+color="Border color"
+
+[buttons]
+desc="Buttons (shade)"
+subtle="Subtle"
+normal="Normal"
+strong="Strong"
+blue="Blue"
+border="Button border"
+always="Always, not only on hover"
+sync="Same as window"
+color="Own color"

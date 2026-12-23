@@ -20,6 +20,10 @@ Systemdateien, übersteht DSM-Updates).
 - Auf Wunsch ein **Rahmen um Fenster und Dialoge** in einer Farbe Ihrer Wahl,
   damit sich dunkle Fenster von einem dunklen Hintergrund abheben (ab Werk aus,
   pro Benutzer, im selben Menü; nur im dunklen Design).
+- **Aussehen der grauen Knöpfe** (DSM 7, nur im dunklen Design): **Dezent**,
+  **Normal**, **Deutlich** oder **Blau**, im Menü jeweils als Vorschau gezeigt.
+  Der Rahmen, den ein Knopf unter der Maus bekommt, kann dauerhaft sichtbar
+  bleiben und eine eigene Farbe oder die des Fensterrahmens haben.
 - Diagramme (ECharts, z. B. Ressourcen-Monitor; Flotr unter DSM 6) werden
   über ihre eigenen Farboptionen eingefärbt, nicht mit einem Invertierungsfilter: Die Farben der
   Datenreihen bleiben erhalten.
@@ -31,7 +35,7 @@ Systemdateien, übersteht DSM-Updates).
 
 | Ressourcen-Monitor | Darstellungsmenü in der Taskleiste |
 | --- | --- |
-| ![Ressourcen-Monitor im dunklen Design](docs/screenshots/resource-monitor-de.png) | ![Darstellungsmenü mit Automatisch, Hell und Dunkel und dem Fensterrahmen](docs/screenshots/appearance-menu-de.png) |
+| ![Ressourcen-Monitor im dunklen Design](docs/screenshots/resource-monitor-de.png) | ![Darstellungsmenü mit Automatisch, Hell und Dunkel, dem Fensterrahmen und dem Aussehen der Knöpfe](docs/screenshots/appearance-menu-de.png) |
 
 ## Funktionsweise
 
@@ -166,6 +170,15 @@ geschlossen. Wird das Paket direkt nach dem Start angehalten, bleibt das Design
 aus (acht schnelle Start/Stopp-Runden). Der Generator liest Dateien nur noch aus
 dem DSM-Webordner und aus installierten Paketen, nicht mehr aus anderen Ordnern
 eines Volumes. Geprüft mit einem Update von 1.0.8 auf beiden Versionen.
+
+Seit 1.0.10 (DSM 6.2.4 und 7.4.1): Graue Knöpfe heben sich von der dunklen
+Fläche ab (Kontrast 1,33 statt 1,08; im hellen Design von DSM sind es 1,17), und
+ihr Aussehen ist im Darstellungsmenü wählbar. Geprüft unter DSM 7.4.1 im
+Paket-Zentrum, in der File Station und im Container Manager: jede Auswahl im
+Ruhezustand und unter der Maus, deaktivierte Knöpfe und Umschalter (beide
+bleiben grau, wenn die übrigen blau sind), die Auswahl nach einem Neuladen,
+helles Design unverändert. DSM 6 zeichnet seine Knöpfe mit einem festen Rahmen;
+dort hat das Menü keine Einstellungen für Knöpfe.
 
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 

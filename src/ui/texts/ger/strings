@@ -5,6 +5,7 @@ title="Darstellung"
 preparing="Das dunkle Design wird gerade auf dem NAS erstellt. Nach der Installation oder einem Update des Pakets kann das einige Minuten dauern."
 failed="Das dunkle Design konnte nicht erstellt werden. Details: {0}"
 desc="Farbschema von DSM für Ihr Konto:"
+dark="Dunkelmodus-Einstellungen"
 
 [mode]
 auto="Automatisch (wie das System)"
@@ -12,5 +13,16 @@ light="Hell"
 dark="Dunkel"
 
 [border]
-enable="Rahmen um Fenster (dunkel)"
-color="Farbe des Rahmens"
+enable="Fensterrahmen"
+color="Rahmenfarbe"
+
+[buttons]
+desc="Knöpfe (Farbton)"
+subtle="Dezent"
+normal="Normal"
+strong="Deutlich"
+blue="Blau"
+border="Knopfrahmen"
+always="Dauerhaft, nicht nur beim Überfahren"
+sync="Farbe wie Fenster"
+color="Eigene Farbe"
