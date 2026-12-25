@@ -41,7 +41,8 @@ from the NAS as well as from Synology's server, also after following a link
 and when the mode changes; charts of Storage
 Analyzer, the login titles of Audio Station and File Station and the start
 picture of Drive ShareSync are readable. The form of Support Center comes from
-Synology's servers and was checked with a stand-in only.
+Synology's servers and was checked with a stand-in only. The wallpaper of the
+login page keeps DSM's own slight darkening, also after signing out.
 
 ### 1.0.12
 

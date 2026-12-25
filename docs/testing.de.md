@@ -44,7 +44,9 @@ Synologys Server, auch nach einem Klick auf einen Link und beim Wechsel des
 Modus; Diagramme des Speicher-Analysators, die
 Anmeldetitel von Audio Station und File Station und das Startbild von Drive
 ShareSync sind lesbar. Das Formular des Support-Centers kommt von Synologys
-Servern und wurde nur mit einem Nachbau geprüft.
+Servern und wurde nur mit einem Nachbau geprüft. Das
+Hintergrundbild der Anmeldeseite behält DSMs eigene leichte Abdunklung, auch nach
+dem Abmelden.
 
 ### 1.0.12
 
