@@ -141,6 +141,11 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
           : format([c[0], c[1], c[2]].map(Math.round), Math.min(1, c[3] * 1.6));
       } else if (c && c[3] > 0) {
         const lch = toOklch(c[0], c[1], c[2]);
+        if (role === "cover" && c[3] <= TINT_MAX_ALPHA && lch[0] < 0.5) {
+          cache[key] = value;  // see is_cover_rule() in darkgen.py
+          return value;
+        }
+        if (role === "cover") return transform(value, "bg");
         if (role === "bg" && c[3] <= TINT_MAX_ALPHA && lch[1] < NEUTRAL_CHROMA && lch[0] < 0.5) {
           // Faint dark tints shade white surfaces; on dark ones they lighten.
           out = format([255, 255, 255], c[3]);
@@ -435,6 +440,9 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
     // Same choice as is_button_rule() and NO_BUTTON_VAR_RE in darkgen.py.
     const BUTTON = /button|btn/i;
     const isButtonRule = selector => splitTop(selector).every(s => BUTTON.test(s.split(/[\s>+~]+/).pop()));
+    // Same choice as is_cover_rule() in darkgen.py.
+    const COVER = /wallpaper|mask|overlay|backdrop/i;
+    const isCoverRule = selector => splitTop(selector).every(s => COVER.test(s.split(/[\s>+~]+/).pop()));
     const isButtonVariable = name => BUTTON.test(name) && !/border-action|__input/i.test(name);
 
     function darken(value, role, button) {
@@ -514,6 +522,7 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
           const decls = [];
           const shorthands = {};
           const buttons = isButtonRule(rule.selectorText);
+          const cover = isCoverRule(rule.selectorText);
           for (let i = 0; i < st.length; i++) {
             const prop = st[i];
             const custom = prop.startsWith("--");
@@ -539,7 +548,7 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
               value = /^(?:inherit|initial|unset|revert)$/i.test(value) ? value : borderColor(value);
             }
             const button = custom ? isButtonVariable(prop) : buttons && prop !== "background-image";
-            decls.push(name + ":" + darken(value, role, button) + priority);
+            decls.push(name + ":" + darken(value, prop === "background-color" && cover ? "cover" : role, button) + priority);
           }
           if (decls.length) out.push(splitTop(rule.selectorText).map(boost).join(",") + "{" + decls.join(";") + "}");
         } else if (rule.cssRules && (rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE)) {

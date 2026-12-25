@@ -293,6 +293,10 @@ def transform(rgba, role):
             # Light emboss shadows look like glow on dark backgrounds.
             return 0, 0, 0, round(a * 0.5, 3)
         return r, g, b, min(1.0, a * 1.6)
+    if role == "cover":
+        role = "bg"
+        if a <= TINT_MAX_ALPHA and L < 0.5:
+            return rgba
     if role == "bg" and a <= TINT_MAX_ALPHA and C < NEUTRAL_CHROMA and L < 0.5:
         # A faint dark tint (progress bar tracks, hover and zebra rows) shades
         # a white surface a little. On a dark surface the same contrast needs
@@ -633,6 +637,17 @@ class Context:
         return value if parse_color(value) else None
 
 
+# What lies over a picture or a window to darken it: the wallpaper of the login
+# page, masks. A light tint in its place would look like frosted glass.
+COVER_RE = re.compile(r"wallpaper|mask|overlay|backdrop", re.I)
+
+
+def is_cover_rule(prelude):
+    """True if every selector of the rule ends in such a cover."""
+    subjects = [re.split(r"[\s>+~]+", s.strip())[-1] for s in split_top(prelude, ",")]
+    return bool(subjects) and all(COVER_RE.search(s) for s in subjects)
+
+
 def is_button_rule(prelude):
     """True if every selector of the rule ends in a button."""
     subjects = [re.split(r"[\s>+~]+", s.strip())[-1] for s in split_top(prelude, ",")]
@@ -899,7 +914,7 @@ class Generator:
         self.images = images
         self.stats = {"rules": 0, "decls": 0, "files": 0, "broken": 0}
 
-    def convert_decls(self, body, base_dir, button=False):
+    def convert_decls(self, body, base_dir, button=False, cover=False):
         out = []
         for raw in split_top(body, ";"):
             if ":" not in raw:
@@ -914,12 +929,13 @@ class Generator:
             if m:
                 important = " !important"
                 value = value[:m.start()].strip()
-            for p, v in self.convert_one(prop, value, base_dir, button):
+            for p, v in self.convert_one(prop, value, base_dir, button, cover):
                 out.append("%s:%s%s" % (p, v, important))
         return out
 
-    def convert_one(self, prop, value, base_dir, button=False):
+    def convert_one(self, prop, value, base_dir, button=False, cover=False):
         ctx = self.ctx
+        surface = "cover" if cover else "bg"
         if prop.startswith("--"):
             role = custom_prop_role(prop)
             res = []
@@ -944,7 +960,7 @@ class Generator:
         if prop in TEXT_PROPS:
             return [(prop, transform_colors(value, "text", ctx))]
         if prop == "background-color":
-            return [(prop, transform_colors(value, "bg", ctx, button))]
+            return [(prop, transform_colors(value, surface, ctx, button))]
         if prop == "background-image":
             return [(prop, absolutize_urls(transform_colors(value, "bg", ctx), base_dir, self.images))]
         if prop == "background":
@@ -953,7 +969,7 @@ class Generator:
                 # the variable itself gets a dark value where it is defined.
                 return [(prop, value)]
             images, color = split_background(value)
-            res = [("background-color", transform_colors(color, "bg", ctx, button) if color else "transparent")]
+            res = [("background-color", transform_colors(color, surface, ctx, button) if color else "transparent")]
             res.append(("background-image", absolutize_urls(transform_colors(", ".join(images), "bg", ctx), base_dir, self.images)))
             return res
         if prop in BORDER_PROPS:
@@ -1020,7 +1036,7 @@ class Generator:
                 continue
             if "{" in body:
                 continue
-            decls = self.convert_decls(body, base_dir, is_button_rule(prelude))
+            decls = self.convert_decls(body, base_dir, is_button_rule(prelude), is_cover_rule(prelude))
             if decls:
                 self.stats["rules"] += 1
                 self.stats["decls"] += len(decls)

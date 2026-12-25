@@ -778,5 +778,16 @@ fi
 # turned around, the others are converted already.
 t "frames that are turned around" "$(grep -oE '\[src\*="[^"]*"\]' "$ROOT/src/share/extra.css" | tr '\n' ' ')$(grep -oE 'iframe\[src\*="[^"]*"\]' "$ROOT/src/ui/DarkMode.core.js")" '[src*="webman/help/"] [src*="/cgi/knowledgebase/"] iframe[src*="webman/help/"]'
 
+# --- covers over pictures stay dark -------------------------------------------
+cat > cover.py <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import darkgen
+for rule in (".login-wallpaper::after", ".row:hover", ".mask .row", ".a,.upload-mask"):
+    print("%s %s" % (rule, darkgen.transform((34, 38, 42, 0.3), "cover" if darkgen.is_cover_rule(rule) else "bg")))
+print(darkgen.transform((255, 255, 255, 0.5), "cover") == darkgen.transform((255, 255, 255, 0.5), "bg"))
+PY
+t "covers over pictures" "$($PY cover.py "$ROOT/src/lib" | tr '\n' ';')" ".login-wallpaper::after (34, 38, 42, 0.3);.row:hover (255, 255, 255, 0.3);.mask .row (255, 255, 255, 0.3);.a,.upload-mask (255, 255, 255, 0.3);True;"
+
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]
