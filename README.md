@@ -83,8 +83,11 @@ signs in for the first time. Until then only a part of the desktop is dark.
 
 Not everything can be dark:
 
-- Apps that open in their own browser tab (Synology Photos, Drive, Office) and
-  content from other servers (help articles from help.synology.com) stay light.
+- Apps with a web page of their own (Synology Drive, Office, Calendar, Contacts and
+  the login page of Photos) stay light: DSM loads the styles of other packages only
+  on its desktop and its own login page.
+- Help articles and the form of Support Center come from Synology's servers. Their
+  colors are only inverted, so pictures in them look like negatives.
 - "Dark" with a light operating system can show the light theme for a moment
   while the page loads.
 

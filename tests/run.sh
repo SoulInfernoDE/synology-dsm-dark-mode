@@ -682,5 +682,101 @@ look("light grey", [[L], [B], [B]])
 PYEOF
 t "icons in several states" "$($PY states.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "stacked 196,202,208 5,127,235;side by side 196,202,208 5,127,235;white when selected 196,202,208 255,255,255 5,127,235;two colors in a line as is;blue only as is;light grey as is;"
 
+# Sprites that mix the icons of an app, free-standing pictures, artwork.
+cat >sheets.py <<'PYEOF'
+from __future__ import print_function
+import os, struct, sys, zlib
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import darkimg, darkgen
+GREY, BLUE, WHITE, PLATE, BLACK = (80, 90, 100), (5, 127, 235), (255, 255, 255), (232, 238, 244), (20, 20, 20)
+
+def image(w, h, boxes, palette=False):
+    """RGBA or palette PNG with filled boxes (x, y, width, height, color)."""
+    px = [None] * (w * h)
+    for x, y, bw, bh, color in boxes:
+        for j in range(y, y + bh):
+            for i in range(x, x + bw):
+                px[j * w + i] = color
+    if palette:
+        pal = sorted(set(c for c in px if c))
+        raw = b"".join(b"\0" + bytes(bytearray(pal.index(c) + 1 if c else 0 for c in px[y * w:(y + 1) * w])) for y in range(h))
+        extra = darkimg._chunk(b"PLTE", b"\0\0\0" + b"".join(struct.pack("3B", *c) for c in pal)) + darkimg._chunk(b"tRNS", b"\0")
+    else:
+        raw = b"".join(b"\0" + b"".join(struct.pack("4B", *(c + (255,) if c else (0, 0, 0, 0))) for c in px[y * w:(y + 1) * w]) for y in range(h))
+        extra = b""
+    return (darkimg.PNG_SIG + darkimg._chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3 if palette else 6, 0, 0, 0)) + extra
+            + darkimg._chunk(b"IDAT", zlib.compress(raw)) + darkimg._chunk(b"IEND", b""))
+
+def colors(data, spots):
+    new = darkimg.dark_png(data, darkgen.transform)
+    if new is None:
+        return "as is"
+    w, _h, kind, px = darkimg.decode_png(new)
+    if kind == "palette":
+        return "palette"
+    return " ".join("%d,%d,%d" % tuple(px[(y * w + x) * 4:(y * w + x) * 4 + 3]) for x, y in spots)
+
+icon = lambda x, y, c: (x, y, 8, 8, c)
+mixed = [icon(0, 0, GREY), icon(20, 0, BLUE), icon(0, 20, BLUE), icon(20, 20, GREY), icon(0, 40, WHITE), icon(20, 40, (255, 170, 0))]
+print("mixed sprite", colors(image(40, 60, mixed), [(1, 1), (21, 1), (21, 21), (1, 41), (21, 41)]))
+print("with a palette", colors(image(40, 60, mixed, True), [(1, 1), (21, 1), (21, 21), (1, 41), (21, 41)]))
+print("logo box", colors(image(120, 100, mixed + [(40, 0, 75, 36, BLACK), (45, 5, 10, 10, WHITE), (40, 45, 75, 10, BLUE)]), [(41, 1), (46, 6), (1, 1)]))
+print("few icons", colors(image(40, 60, mixed[:4]), [(1, 1)]))
+print("picture", colors(image(100, 100, [(10, 0, 80, 100, PLATE), (40, 40, 20, 20, WHITE)]), [(11, 1), (41, 41)]))
+print("background", colors(image(100, 100, [(0, 0, 100, 100, PLATE), (40, 40, 20, 20, WHITE)]), [(11, 1), (41, 41)]))
+code = [(x, y, 5, 5, BLACK if (x + y) // 5 % 2 else WHITE) for x in range(0, 100, 5) for y in range(0, 100, 5)]
+print("code", colors(image(100, 100, code), []))
+print("drawing", colors(image(100, 100, [(5, 5, 90, 90, PLATE), (20, 20, 30, 40, BLACK), (60, 30, 20, 10, BLUE)]), []))
+os.makedirs("logo/webman/3rdparty/App/images/1x")
+os.makedirs("logo/webman/3rdparty/Color/images/1x")
+letters = [(30 + 12 * i, 5, 8, 12, BLACK) for i in range(8)]
+open("logo/webman/3rdparty/App/images/1x/logo_app.png", "wb").write(image(140, 30, letters + [(0, 0, 20, 20, (90, 200, 10))]))
+open("logo/webman/3rdparty/Color/images/1x/logo_color.png", "wb").write(image(140, 30, [(0, 0, 20, 20, BLUE)]))
+import re
+print("login titles", re.sub(r"[0-9a-f]{16}", "HASH", darkgen.login_logos("logo", darkgen.Images("logo", "logo/out"))))
+PYEOF
+t "sprites, pictures, artwork, login titles" "$($PY sheets.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "mixed sprite 189,195,201 5,127,235 189,195,201 255,255,255 255,170,0;with a palette 189,195,201 5,127,235 189,195,201 255,255,255 255,170,0;logo box 20,20,20 255,255,255 189,195,201;few icons as is;picture 50,55,60 30,30,30;background 34,37,39 30,30,30;code as is;drawing as is;login titles .login-title-img img[src*=\"App/images/1x/logo_app.png\"]{content:url(\"dark-img/HASH.png\")};"
+
+if command -v node >/dev/null; then
+  cat >help.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const part = name => { const from = src.indexOf("SYNO.SDS.DarkMode." + name + " = "); return src.slice(from, src.indexOf("// ------", from)); };
+const SYNO = { SDS: { DarkMode: { RuntimeStyles: { convert: sheets => sheets.map(s => "[" + s + "]").join("") } } } };
+const log = [];
+function page() {
+  const nodes = {};
+  return { styleSheets: ["help.css"], nodes, getElementById: id => nodes[id] || null,
+    createElement: () => ({ remove() { delete nodes[this.id]; } }), head: { appendChild: s => { nodes[s.id] = s; } } };
+}
+const frame = doc => ({ tagName: "IFRAME", style: {}, matches: () => true, contentDocument: doc,
+  contentWindow: { addEventListener: (name, fn) => { frame.leave = fn; } } });
+const remote = { tagName: "IFRAME", style: {}, matches: () => true, get contentDocument() { throw new Error("cross origin"); },
+  get contentWindow() { throw new Error("cross origin"); } };
+let load;
+const first = page(), one = frame(first);
+const document = { querySelectorAll: () => [one, remote], addEventListener: (name, fn, capture) => { load = fn; log.push(name + " " + capture); } };
+new Function("SYNO", "document", "setTimeout", part("HelpPages"))(SYNO, document, fn => { log.push("timer"); });
+const Help = SYNO.SDS.DarkMode.HelpPages;
+const look = doc => doc.nodes["dsm-dark-help"] ? doc.nodes["dsm-dark-help"].textContent.replace(/^html\{[^}]*\}/, "basis") : "light";
+log.push(look(first));
+Help.setDark(true); log.push(look(first));
+load({ target: one }); frame.leave(); log.push("leaving: " + one.style.visibility);
+one.contentDocument = page(); load({ target: one }); log.push(look(one.contentDocument) + ", shown: " + (one.style.visibility === ""));
+load({ target: remote }); log.push("remote page ignored");
+Help.setDark(false); log.push(look(one.contentDocument));
+frame.leave(); log.push("leaving: " + (one.style.visibility || "shown"));
+console.log(log.join(" | "));
+// Addresses of pictures are relative to the stylesheet of the page.
+const strip = eval(src.match(/\.replace\((\/\(\?:background\|background-image\).*?\/gi), ""\)/)[1]);
+console.log('a{color:red;background-image:url("x;y.png");top:0}b{background:url(z.png) no-repeat}c{background-color:#111}'.replace(strip, ""));
+JS
+  t "help articles" "$(node help.js "$ROOT/src/ui/DarkMode.core.js" | tr '\n' ';')" "light | load true | basis[help.css] | timer | leaving: hidden | basis[help.css], shown: true | remote page ignored | light | leaving: shown;a{color:red;top:0}b{}c{background-color:#111};"
+fi
+
+# The address of the articles on the NAS is relative: only online pages may be
+# turned around, the others are converted already.
+t "frames that are turned around" "$(grep -oE '\[src\*="[^"]*"\]' "$ROOT/src/share/extra.css" | tr '\n' ' ')$(grep -oE 'iframe\[src\*="[^"]*"\]' "$ROOT/src/ui/DarkMode.core.js")" '[src*="webman/help/"] [src*="/cgi/knowledgebase/"] iframe[src*="webman/help/"]'
+
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]

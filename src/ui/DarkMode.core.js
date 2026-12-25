@@ -598,6 +598,84 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
         if (text === media) return;
         media = text;
         if (own) rebuild();
+      },
+      // Dark rules for the stylesheets of another page of this DSM. Pictures
+      // keep their own rule: the addresses are relative to that stylesheet.
+      convert(sheets) {
+        const out = [];
+        for (const sheet of sheets) {
+          try { convertRules(sheet.cssRules, out); } catch (e) { /* other origin */ }
+        }
+        return out.join("\n").replace(/(?:background|background-image):[^;{}"']*url\((?:"[^"]*"|'[^']*'|[^"')]*)\)[^;{}"']*;?/gi, "");
+      }
+    };
+  })();
+
+  // --------------------------------------------------------------------------
+  // Help articles: DSM Help shows them in a frame, a page of its own with its
+  // own stylesheet. Without internet access it comes from this NAS and can be
+  // converted in place; the online page is another origin, see extra.css.
+  // --------------------------------------------------------------------------
+
+  SYNO.SDS.DarkMode.HelpPages = SYNO.SDS.DarkMode.HelpPages || (function () {
+    const ID = "dsm-dark-help";
+    // The page has no color of its own for plain text.
+    const BASIS = "html{color-scheme:dark;background:#1e1e1e;color:#c4cad0}";
+    let dark = false;
+    let started = false;
+
+    // The class is missing on DSM 6.
+    const FRAME = 'iframe.help-iframe, iframe[src*="webman/help/"]';
+    const frames = () => Array.from(document.querySelectorAll(FRAME));
+
+    function page(frame) {
+      try { return frame.contentDocument; } catch (e) { return null; }  // other origin
+    }
+
+    function convert(frame) {
+      const doc = page(frame);
+      if (!doc || !doc.head) return;
+      let style = doc.getElementById(ID);
+      if (!dark) {
+        if (style) style.remove();
+        return;
+      }
+      if (style) return;
+      style = doc.createElement("style");
+      style.id = ID;
+      style.textContent = BASIS + SYNO.SDS.DarkMode.RuntimeStyles.convert(Array.from(doc.styleSheets));
+      doc.head.appendChild(style);
+    }
+
+    // Following a link would show the next page in white until it has loaded:
+    // hide the frame meanwhile, but never for longer than a moment.
+    function watch(frame) {
+      const show = () => { frame.style.visibility = ""; };
+      show();
+      try {
+        frame.contentWindow.addEventListener("pagehide", () => {
+          if (!dark) return;
+          frame.style.visibility = "hidden";
+          setTimeout(show, 1500);
+        }, { once: true });
+      } catch (e) { /* other origin */ }
+    }
+
+    return {
+      setDark(value) {
+        dark = value;
+        if (!SYNO.SDS.DarkMode.RuntimeStyles.convert) return;  // open page of an older version
+        if (!started) {
+          started = true;
+          // "load" of a frame does not bubble, but it can be captured.
+          document.addEventListener("load", e => {
+            const frame = e.target;
+            if (frame.tagName !== "IFRAME" || !frame.matches(FRAME)) return;
+            convert(frame);
+            watch(frame);
+          }, true);
+        }
+        frames().forEach(convert);
       }
     };
   })();
@@ -995,6 +1073,7 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
       const dark = isDark() && ready();
       document.documentElement.setAttribute("data-dsm-theme", dark ? "dark" : "light");
       DM.Charts.setDark(dark);
+      DM.HelpPages.setDark(dark);
       listeners.forEach(fn => { try { fn(dark, mode); } catch (e) { /* ignore */ } });
     }
 

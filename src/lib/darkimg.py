@@ -7,7 +7,11 @@ sprite when nearly all of its visible pixels are neutral grey tones; only then
 its neutral pixels are recolored with the same palette as the stylesheet
 (dark grey -> light text tone, white -> dark surface), colored pixels stay.
 Sprites that show one icon in several states (grey at rest, blue under the
-mouse) are recognized by their lines of a single color, see _is_state_sprite().
+mouse) are recognized by their lines of a single color, see _is_state_sprite();
+in sprites that mix the icons of an app, each icon is judged by itself, see
+_recolor_sheet(). Free-standing light pictures get lighter greys than
+backgrounds do, see _is_picture(); photos, screenshots and QR codes stay as they
+are, see _is_artwork().
 
 Runs on Python 3 and 2.7: byte data is indexed as bytearray (numbers on both).
 """
@@ -28,6 +32,15 @@ CONTROL_THRESHOLD = 0.9    # form control sprites: light fills are surface, bord
 SURFACE_COVERAGE = 0.6     # share of opaque pixels for a background image
 STATE_TONE_LUM = 0.6       # state sprites: greys darker than this are recolored
 STATE_MAX_PIXELS = 200 * 600  # state sprites are small
+PICTURE_MIN_SIZE = 40      # free-standing pictures, see _is_picture()
+PICTURE_COVERAGE = 0.9
+PICTURE_WHITE = 0.985      # lightness (OKLCH) from which a tone is the surface
+PICTURE_DARK = 0.55        # darker tones are lines and text
+SHEET_MAX_PIXELS = 256 * 2048  # sprites of a whole app, see _recolor_sheet()
+SHEET_COVERAGE = 0.5       # share of opaque pixels, at most
+SHEET_MIN_ICONS = 6
+SHEET_MAX_ICONS = 400
+SHEET_ICON_SIZE = 64       # larger drawings are logos and pictures
 MAX_PIXELS = 4096 * 4096   # larger images are left alone
 
 
@@ -295,6 +308,90 @@ def _is_state_sprite(colors, rows, width, height):
     return bool(single_tone(lines) or single_tone(zip(*lines)))
 
 
+def _icon_boxes(alpha, width, height):
+    """Bounding boxes (x0, y0, x1, y1) of the separate drawings of a sprite.
+
+    Pixels belong together when they touch or are one pixel apart (the bars of
+    a list icon). alpha: opacity of every pixel, line by line.
+    """
+    parent = []
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    runs = []      # (y, x0, x1), its set in parent has the same index
+    previous = []  # runs of the last two lines
+    for y in range(height):
+        line = alpha[y * width:(y + 1) * width]
+        current = []
+        x = 0
+        if any(line):
+            while x < width:
+                if line[x] < 40:
+                    x += 1
+                    continue
+                x0 = x
+                while x < width and line[x] >= 40:
+                    x += 1
+                n = len(parent)
+                parent.append(n)
+                runs.append((y, x0, x))
+                if current and x0 - current[-1][1] <= 1:
+                    parent[n] = find(current[-1][2])
+                for a, b, m in previous:
+                    if a <= x + 1 and b >= x0 - 1:
+                        parent[find(m)] = find(n)
+                current.append((x0, x, n))
+        last = [r for r in previous if runs[r[2]][0] == y - 1]
+        previous = last + current
+    boxes = {}
+    for n, (y, x0, x1) in enumerate(runs):
+        k = find(n)
+        b = boxes.get(k)
+        boxes[k] = (min(b[0], x0), min(b[1], y), max(b[2], x1), max(b[3], y + 1)) if b else (x0, y, x1, y + 1)
+    return list(boxes.values())
+
+
+def _recolor_sheet(px, width, height, transform):
+    """Recolor the dark grey icons of a sprite that mixes them with others.
+
+    DSM packs the icons of an app into one image: grey, blue and white states,
+    colored icons, logos. Each drawing is judged by itself; only small ones
+    entirely in grey tones, dark at rest, change. Returns True if any did.
+    """
+    if width * height > SHEET_MAX_PIXELS:
+        return False
+    alpha = px[3::4]
+    visible = sum(1 for a in alpha if a >= 40)
+    if not visible or visible > SHEET_COVERAGE * width * height:
+        return False
+    boxes = _icon_boxes(alpha, width, height)
+    if not SHEET_MIN_ICONS <= len(boxes) <= SHEET_MAX_ICONS:
+        return False
+    recolor = _recolor_fn(transform, "glyph")
+    changed = False
+    for x0, y0, x1, y1 in boxes:
+        if y1 - y0 > SHEET_ICON_SIZE:
+            continue
+        spots = [i for y in range(y0, y1) for i in range((y * width + x0) * 4, (y * width + x1) * 4, 4) if px[i + 3]]
+        solid = [i for i in spots if px[i + 3] >= 128]
+        # Wide drawings are joined letters, unless they are solid boxes.
+        if x1 - x0 > SHEET_ICON_SIZE and len(spots) > 0.6 * (x1 - x0) * (y1 - y0):
+            continue
+        if not solid or not all(_is_neutral(px[i], px[i + 1], px[i + 2]) for i in solid):
+            continue
+        dark = sum(1 for i in solid if _luminance(px[i], px[i + 1], px[i + 2]) < STATE_TONE_LUM)
+        if dark < 0.5 * len(solid):
+            continue
+        for i in spots:
+            px[i], px[i + 1], px[i + 2] = recolor(px[i], px[i + 1], px[i + 2], px[i + 3])
+        changed = True
+    return changed
+
+
 def _recolor_fn(transform, mode):
     cache = {}
     if mode == "states":
@@ -307,6 +404,25 @@ def _recolor_fn(transform, mode):
                 cache[key] = transform((r, g, b, 1.0), "text")[:3] if dark else key
             return cache[key]
         return recolor_states
+    if mode == "picture":
+        from darkgen import rgb_to_oklch, oklch_to_rgb
+
+        def recolor_picture(r, g, b, a):
+            key = (r, g, b)
+            if key not in cache:
+                L, C, h = rgb_to_oklch(r, g, b)
+                if not _is_neutral(r, g, b):
+                    cache[key] = key
+                elif L >= PICTURE_WHITE:
+                    cache[key] = transform((r, g, b, 1.0), "bg")[:3]
+                elif L >= PICTURE_DARK:
+                    # Light greys keep their steps, but start well above the
+                    # dark surface: a pale plate on white would vanish on it.
+                    cache[key] = oklch_to_rgb(0.33 + max(0.0, 0.95 - L), C, h)
+                else:
+                    cache[key] = transform((r, g, b, 1.0), "text")[:3]
+            return cache[key]
+        return recolor_picture
     threshold = {"glyph": BG_THRESHOLD, "control": CONTROL_THRESHOLD}.get(mode, SURFACE_THRESHOLD)
 
     def recolor(r, g, b, a):
@@ -320,6 +436,36 @@ def _recolor_fn(transform, mode):
                 cache[key] = transform((r, g, b, 1.0), role)[:3]
         return cache[key]
     return recolor
+
+
+def _is_picture(corners, colors, width, height):
+    """True for a free-standing picture, such as the large icon on empty pages:
+    clear corners, unlike a background image. corners: their opacity."""
+    if min(width, height) < PICTURE_MIN_SIZE or any(a >= 40 for a in corners):
+        return False
+    return sum(w for _r, _g, _b, a, w in colors if a >= 40) <= PICTURE_COVERAGE * width * height
+
+
+def _is_artwork(colors, width, height):
+    """True for pictures that need their own colors: photos, screenshots,
+    drawings with dark and light parts, and QR codes, which many scanners
+    cannot read when they are inverted."""
+    if min(width, height) < PICTURE_MIN_SIZE:
+        return False
+    visible = colored = dark = light = 0
+    for r, g, b, a, w in colors:
+        if a < 40:
+            continue
+        visible += w
+        if not _is_neutral(r, g, b):
+            colored += w
+        elif _luminance(r, g, b) < 0.35:
+            dark += w
+        elif _luminance(r, g, b) > 0.8:
+            light += w
+    if dark < 0.08 * visible or light < 0.2 * visible:
+        return False
+    return colored >= 0.02 * visible or (min(dark, light) >= 0.3 * visible and visible >= 0.9 * width * height)
 
 
 def _palette_rows(payload, width, height):
@@ -363,13 +509,26 @@ def dark_png(data, transform, mode=None):
         else:
             counts = _palette_counts(payload, width, height)
             total = width * height
-        mode = mode or _classify(((r, g, b, a, c) for (r, g, b, a), c in zip(pal, counts)), total)
-        if not mode and total:
+        weighted = [p + (c,) for p, c in zip(pal, counts)]
+        if not mode:
+            mode = _classify(weighted, total)
+            if mode and total and _is_artwork(weighted, width, height):
+                return None
+        if total:
             def rows():
                 clear = (0, 0, 0, 0)
                 return [[pal[v] if v < len(pal) else clear for v in row] for row in _palette_rows(payload, width, height)]
-            if _is_state_sprite([p + (c,) for p, c in zip(pal, counts)], rows, width, height):
+        if mode == "surface" and total and min(width, height) >= PICTURE_MIN_SIZE:
+            lines = rows()
+            corners = [p[3] for p in (lines[0][0], lines[0][-1], lines[-1][0], lines[-1][-1])]
+            if _is_picture(corners, weighted, width, height):
+                mode = "picture"
+        if not mode and total:
+            if _is_state_sprite(weighted, rows, width, height):
                 mode = "states"
+            if not mode and total <= SHEET_MAX_PIXELS:
+                px = bytearray(v for row in rows() for p in row for v in p)
+                return encode_rgba(width, height, px) if _recolor_sheet(px, width, height, transform) else None
         if not mode:
             return None
         recolor = _recolor_fn(transform, mode)
@@ -381,15 +540,22 @@ def dark_png(data, transform, mode=None):
             if px[i + 3] >= 40:
                 k = (px[i], px[i + 1], px[i + 2])
                 counts[k] = counts.get(k, 0) + 1
-        mode = _classify(((r, g, b, 255, w) for (r, g, b), w in counts.items()), width * height)
+        weighted = [k + (255, w) for k, w in counts.items()]
+        mode = _classify(weighted, width * height)
+        if mode and _is_artwork(weighted, width, height):
+            return None
+        if mode == "surface":
+            corners = [px[(y * width + x) * 4 + 3] for x in (0, width - 1) for y in (0, height - 1)]
+            if _is_picture(corners, weighted, width, height):
+                mode = "picture"
         if not mode:
             def pixel_rows():
                 pixels = list(zip(px[0::4], px[1::4], px[2::4], px[3::4]))
                 return [pixels[y * width:(y + 1) * width] for y in range(height)]
-            if _is_state_sprite([k + (255, w) for k, w in counts.items()], pixel_rows, width, height):
+            if _is_state_sprite(weighted, pixel_rows, width, height):
                 mode = "states"
     if not mode:
-        return None
+        return encode_rgba(width, height, px) if _recolor_sheet(px, width, height, transform) else None
     recolor = _recolor_fn(transform, mode)
     for i in range(0, len(px), 4):
         if px[i + 3]:

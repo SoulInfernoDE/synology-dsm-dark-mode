@@ -34,6 +34,8 @@ tatsächlich lädt:
    Hintergrundbild oder farbiges Icon); nur die ersten beiden werden
    umgefärbt. Ein Bild, das ein Symbol in mehreren Zuständen zeigt (grau, unter
    der Maus blau), behält seine farbigen Zustände; nur der graue wird umgefärbt.
+   Mischt ein Bild viele Symbole, wird jedes für sich beurteilt. Fotos,
+   Bildschirmfotos und QR-Codes bleiben, wie sie sind.
    Dafür gibt es einen kleinen PNG-/SVG-Codec in reinem Python
    (`darkimg.py`), weil DSM keine Bildbibliotheken mitbringt.
 5. **Umschalter:** Alle dunklen Regeln stehen in einem einzigen

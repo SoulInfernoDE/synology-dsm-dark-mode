@@ -27,6 +27,22 @@ stylesheet, build when the start page is not reachable (reverse proxy).
 
 The newest version comes first.
 
+### 1.0.14
+
+*DSM 6.2.4, 7.1.1 and 7.4.1*
+
+Icons that DSM packs into one image with others (the tool bar of File Station)
+are recolored one by one, and the large icons on empty pages stand out from the
+background. All 6057 PNG images of a DSM 7.4.1 with several packages were
+compared with 1.0.13: 59 more are recolored, 360 get other tones, 57 keep their
+own colors now. Those are QR codes, which many scanners cannot read inverted,
+photos, screenshots and drawings of NAS models. Articles in DSM Help are dark,
+from the NAS as well as from Synology's server, also after following a link
+and when the mode changes; charts of Storage
+Analyzer, the login titles of Audio Station and File Station and the start
+picture of Drive ShareSync are readable. The form of Support Center comes from
+Synology's servers and was checked with a stand-in only.
+
 ### 1.0.12
 
 *DSM 6.2.4, 7.1.1 and 7.4.1*

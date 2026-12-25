@@ -31,7 +31,9 @@ the theme on the NAS from the stylesheets DSM actually loads:
 4. **Images:** interface sprites are classified (grey glyph, light
    background image or colored icon) and only the first two are recolored. An
    image that shows one icon in several states (grey at rest, blue under the
-   mouse) keeps its colored states; only the grey one is recolored.
+   mouse) keeps its colored states; only the grey one is recolored. If an image
+   mixes many icons, each is judged by itself. Photos, screenshots and QR codes
+   stay as they are.
    This uses a small PNG/SVG codec in plain Python (`darkimg.py`), because DSM
    has no imaging libraries.
 5. **Switch:** all dark rules sit in one `@media (prefers-color-scheme: dark)`

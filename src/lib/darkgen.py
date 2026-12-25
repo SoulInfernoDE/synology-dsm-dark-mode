@@ -23,6 +23,7 @@ Usage:
 from __future__ import division
 
 import argparse
+import glob
 import gzip
 import hashlib
 import io
@@ -61,7 +62,7 @@ def mtime_ns(st):
     return getattr(st, "st_mtime_ns", None) or int(st.st_mtime * 1000000000)
 
 
-GENERATOR_VERSION = 5
+GENERATOR_VERSION = 6
 MEDIA_AUTO = "(prefers-color-scheme: dark)"
 BOOST = ":not(#dsmdark)"
 OWN_DIR = "webman/3rdparty/DarkMode/"
@@ -817,6 +818,18 @@ class Images:
         return name
 
 
+def login_logos(root, images):
+    """Rules that swap the title of an app's own login page (Audio Station,
+    File Station), an <img> with black letters, for its recolored variant."""
+    rules = []
+    for path in sorted(glob.glob(os.path.join(root, "webman/3rdparty/*/images/[12]x/logo_*.png"))):
+        web = os.path.relpath(path, root).replace(os.sep, "/")
+        dark = images.variant(web) if re.match(r"[\w./-]+\Z", web) else None
+        if dark:
+            rules.append('.login-title-img img[src*="%s"]{content:url("%s/%s")}' % (web[len("webman/3rdparty/"):], IMG_DIR, dark))
+    return "\n".join(rules)
+
+
 def absolutize_urls(value, base_dir, images=None):
     def sub(m):
         url = next((g for g in m.groups() if g is not None), "").strip()
@@ -1164,6 +1177,7 @@ def main(argv=None):
             body.append("/* %s */\n%s" % (p.replace("*/", ""), "\n".join(chunk)))
         gen.stats["files"] += 1
 
+    logos = login_logos(args.root, images)
     images.prune()
 
     def read_all(files):
@@ -1180,6 +1194,7 @@ def main(argv=None):
         "@media %s{" % MEDIA_AUTO,
         ":root{color-scheme:dark;--dsm-dark-signature:%s}" % digest,
         "\n".join(body),
+        logos,
         "/* hand-written */",
         read_all(args.extra),
         "}",

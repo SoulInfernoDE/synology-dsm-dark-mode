@@ -29,6 +29,23 @@ Proxy).
 
 Die neueste Version steht zuerst.
 
+### 1.0.14
+
+*DSM 6.2.4, 7.1.1 und 7.4.1*
+
+Symbole, die DSM mit anderen in ein Bild packt (die Werkzeugleiste der File
+Station), werden einzeln umgefärbt, und die großen Symbole auf leeren Seiten
+heben sich vom Hintergrund ab. Alle 6057 PNG-Bilder eines DSM 7.4.1 mit mehreren
+Paketen wurden mit 1.0.13 verglichen: 59 weitere werden umgefärbt, 360 bekommen
+andere Töne, 57 behalten jetzt ihre eigenen Farben. Das sind QR-Codes, die viele
+Scanner umgekehrt nicht lesen können, Fotos, Bildschirmfotos und Zeichnungen von
+NAS-Modellen. Artikel der DSM-Hilfe sind dunkel, vom NAS wie von
+Synologys Server, auch nach einem Klick auf einen Link und beim Wechsel des
+Modus; Diagramme des Speicher-Analysators, die
+Anmeldetitel von Audio Station und File Station und das Startbild von Drive
+ShareSync sind lesbar. Das Formular des Support-Centers kommt von Synologys
+Servern und wurde nur mit einem Nachbau geprüft.
+
 ### 1.0.12
 
 *DSM 6.2.4, 7.1.1 und 7.4.1*

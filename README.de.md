@@ -88,9 +88,11 @@ Desktops dunkel.
 
 Nicht alles kann dunkel werden:
 
-- Apps, die in einem eigenen Browser-Tab öffnen (Synology Photos, Drive, Office),
-  und Inhalte von anderen Servern (Hilfe-Artikel von help.synology.com) bleiben
-  hell.
+- Apps mit einer eigenen Webseite (Synology Drive, Office, Calendar, Contacts und
+  die Anmeldeseite von Photos) bleiben hell: DSM lädt die Gestaltung anderer Pakete
+  nur auf seinem Desktop und seiner eigenen Anmeldeseite.
+- Hilfeartikel und das Formular des Support-Centers kommen von Synologys Servern.
+  Ihre Farben werden nur umgekehrt, Bilder darin sehen daher wie Negative aus.
 - „Dunkel“ bei hellem Betriebssystem kann beim Laden kurz das helle Design zeigen.
 
 ## Geräte
