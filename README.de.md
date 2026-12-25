@@ -115,6 +115,7 @@ Farben aller Elemente identisch mit DSM ohne Paket.
 
 | DSM | Ergebnis |
 | --- | --- |
+| 7.1.1-42962 (VirtualDSM) | geprüft mit 1.0.11: Erstellung, Fortschrittsanzeige, Taskleisten-Menü, fünf Apps, helles Design; keine Codeänderung nötig |
 | 7.2.2-72806 (VirtualDSM) | alle Prüfungen bestanden |
 | 7.4.1-90080 (VirtualDSM) | alle Prüfungen bestanden, keine Codeänderung nötig |
 | 6.2.4-25556 (VirtualDSM) | ab 1.0.8, eigenes Paket (siehe Installation) |

@@ -108,6 +108,7 @@ all elements are identical to DSM without the package.
 
 | DSM | Result |
 | --- | --- |
+| 7.1.1-42962 (VirtualDSM) | checked with 1.0.11: generation, progress, tray menu, five apps, light mode; no code changes needed |
 | 7.2.2-72806 (VirtualDSM) | all checks passed |
 | 7.4.1-90080 (VirtualDSM) | all checks passed, no code changes needed |
 | 6.2.4-25556 (VirtualDSM) | since 1.0.8, own package (see Installation) |
