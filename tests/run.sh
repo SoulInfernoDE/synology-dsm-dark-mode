@@ -60,8 +60,16 @@ sed "s|^VAR=.*|VAR=$W/var|" "$ROOT/src/ui/regen.cgi" >DarkMode/ui/regen.cgi
 chmod 755 auth.cgi DarkMode/bin/darkmode-regen DarkMode/ui/regen.cgi
 export DARKMODE_AUTH_CGI="$W/auth.cgi" DARKMODE_GROUP_FILE="$W/group" DARKMODE_WEB_ROOT="$W/root"
 
+lines() { cat "$1" 2>/dev/null | wc -l; }
+# Builds start in the background: wait for those of the last test, or their
+# lines land in "runs" of the next one.
+settle() {
+  n=0
+  while [ "$(lines runs)" -lt "$(lines expected)" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+}
 reset() {
-  rm -f var/* runs queries
+  settle
+  rm -f var/* runs expected queries
   $PY -c '
 import hashlib, json
 data = open("root/webman/real.css", "rb").read()
@@ -71,7 +79,8 @@ json.dump({"signature": "x", "sources": {"webman/real.css": "%d:%s" % (len(data)
 }
 call() {
   printf '%s' "$2" | REQUEST_METHOD=${M-POST} HTTP_X_DSM_DARK=${X-1} HTTP_COOKIE="id=$1" \
-    HTTP_X_SYNO_TOKEN="${T-tok}" CONTENT_LENGTH=${L-${#2}} DarkMode/ui/regen.cgi | tr -d '\r' | awk 'NR == 1 { s = $2 } END { print s, $0 }'
+    HTTP_X_SYNO_TOKEN="${T-tok}" CONTENT_LENGTH=${L-${#2}} DarkMode/ui/regen.cgi | tr -d '\r' \
+    | awk 'NR == 1 { s = $2 } END { print s, $0; if ($0 ~ /"started":true/) print "x" >>"expected" }'
 }
 fresh='200 {"ok":true,"started":false}'
 started='200 {"ok":true,"started":true}'
@@ -123,6 +132,7 @@ for round in $(seq "${ROUNDS:-5}"); do
   done
   wait
   sleep 0.3
+  settle
   t "20 administrators at once ($round): entries, page list, builds, errors" \
     "$(grep -c m var/extra-sheets.txt) $(wc -l <var/page-sheets.txt) $(wc -l <runs) $(wc -c <var/err)" "20 1 1 0"
 done
