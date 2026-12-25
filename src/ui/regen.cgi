@@ -12,6 +12,10 @@
 # user a rebuild starts when a source stylesheet changed on disk while DSM kept
 # its URL (DSM versions module stylesheets with a build stamp, not the file
 # time) and while no build exists yet. The rebuild runs in the background.
+#
+# "regen.cgi?log" returns the end of the log with the versions of package and
+# DSM instead, for the log window of the taskbar menu. Administrators only: the
+# log names folders and packages of the NAS.
 
 SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 TARGET="$(dirname "$(dirname "$SELF")")"
@@ -91,6 +95,31 @@ is_admin() {
 }
 admin=0
 is_admin "$user" && admin=1
+
+if [ "${QUERY_STRING:-}" = "log" ]; then
+  [ "$admin" = 1 ] || respond "403 Forbidden" '{"ok":false}'
+  respond "200 OK" "$(py -c '
+import io, json, platform, re, sys
+log, version, dsm, info, package = sys.argv[1:6]
+def read(path):
+    try:
+        with io.open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except (IOError, OSError):
+        return u""
+def value(text, key):
+    m = re.search(r"^%s=\"([^\"]*)\"" % key, text, re.M)
+    return m.group(1) if m else u""
+v = read(dsm)
+fix = value(v, "smallfixnumber")
+print(json.dumps({
+    "ok": True, "package": package, "version": read(version).strip(),
+    "dsm": value(v, "productversion") + u"-" + value(v, "buildnumber") + (u" Update " + fix if fix not in (u"", u"0") else u""),
+    "model": value(read(info), "upnpmodelname"), "arch": platform.machine(),
+    "log": u"\n".join(read(log).splitlines()[-60:])[-60000:]}))
+' "$VAR/regen.log" "$TARGET/VERSION" "${DARKMODE_DSM_VERSION:-/etc.defaults/VERSION}" \
+    "${DARKMODE_DSM_INFO:-/etc.defaults/synoinfo.conf}" "$PKG")"
+fi
 
 len="${CONTENT_LENGTH:-0}"
 [ "$len" -le 262144 ] 2>/dev/null || respond "413 Payload Too Large" '{"ok":false}'

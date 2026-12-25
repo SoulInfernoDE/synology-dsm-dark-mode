@@ -61,7 +61,7 @@ def mtime_ns(st):
     return getattr(st, "st_mtime_ns", None) or int(st.st_mtime * 1000000000)
 
 
-GENERATOR_VERSION = 4
+GENERATOR_VERSION = 5
 MEDIA_AUTO = "(prefers-color-scheme: dark)"
 BOOST = ":not(#dsmdark)"
 OWN_DIR = "webman/3rdparty/DarkMode/"

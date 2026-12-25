@@ -159,3 +159,28 @@
   outline: 2px solid #fff;
   outline-offset: 1px;
 }
+.sds-darkmode-panel .sds-darkmode-loglink {
+  margin-top: 8px;
+  text-align: right;
+}
+.sds-darkmode-panel .sds-darkmode-loglink button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.sds-darkmode-panel .sds-darkmode-loglink button:hover {
+  opacity: 1;
+}
+textarea.sds-darkmode-log {
+  font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre;
+  overflow: auto;
+}

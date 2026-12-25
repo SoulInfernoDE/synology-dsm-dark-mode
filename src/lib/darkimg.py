@@ -6,6 +6,8 @@ look fine on dark backgrounds and are left alone. An image counts as a glyph
 sprite when nearly all of its visible pixels are neutral grey tones; only then
 its neutral pixels are recolored with the same palette as the stylesheet
 (dark grey -> light text tone, white -> dark surface), colored pixels stay.
+Sprites that show one icon in several states (grey at rest, blue under the
+mouse) are recognized by their lines of a single color, see _is_state_sprite().
 
 Runs on Python 3 and 2.7: byte data is indexed as bytearray (numbers on both).
 """
@@ -24,6 +26,8 @@ BG_THRESHOLD = 0.96        # glyphs: only near-white pixels act as surface (fill
 SURFACE_THRESHOLD = 0.6    # opaque background images: light greys are surface
 CONTROL_THRESHOLD = 0.9    # form control sprites: light fills are surface, borders text
 SURFACE_COVERAGE = 0.6     # share of opaque pixels for a background image
+STATE_TONE_LUM = 0.6       # state sprites: greys darker than this are recolored
+STATE_MAX_PIXELS = 200 * 600  # state sprites are small
 MAX_PIXELS = 4096 * 4096   # larger images are left alone
 
 
@@ -249,8 +253,60 @@ def _classify(colors, total=None):
     return "surface" if coverage >= SURFACE_COVERAGE else None
 
 
+def _luminance(r, g, b):
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+
+
+def _is_state_sprite(colors, rows, width, height):
+    """True for one icon drawn in several states, each in a single color.
+
+    DSM stacks the states: dark grey at rest, blue or white when hovered or
+    selected. Colored artwork mixes its colors within a line of pixels; here
+    every line (rows for stacked states, columns for states side by side) has
+    just one. colors: (r, g, b, a, weight); rows: function that returns the
+    pixels line by line as (r, g, b, a).
+    """
+    if width * height > STATE_MAX_PIXELS:
+        return False
+    visible = dark = 0
+    for r, g, b, a, w in colors:
+        if a >= 40:
+            visible += w
+            if _luminance(r, g, b) < STATE_TONE_LUM and _is_neutral(r, g, b):
+                dark += w
+    if not dark or visible >= SURFACE_COVERAGE * width * height or dark < 0.15 * visible:
+        return False
+
+    def single_tone(lines):
+        used = mixed = 0
+        for line in lines:
+            solid = [p for p in line if p[3] >= 128]
+            if not solid:
+                continue
+            used += 1
+            for i in range(3):
+                values = [p[i] for p in solid]
+                if max(values) - min(values) > 40:
+                    mixed += 1
+                    break
+        return used and mixed <= 0.03 * used
+
+    lines = rows()
+    return bool(single_tone(lines) or single_tone(zip(*lines)))
+
+
 def _recolor_fn(transform, mode):
     cache = {}
+    if mode == "states":
+        # Only the resting tone: white is for the blue background of a
+        # selected item, light greys are readable already.
+        def recolor_states(r, g, b, a):
+            key = (r, g, b)
+            if key not in cache:
+                dark = _luminance(r, g, b) < STATE_TONE_LUM and _is_neutral(r, g, b)
+                cache[key] = transform((r, g, b, 1.0), "text")[:3] if dark else key
+            return cache[key]
+        return recolor_states
     threshold = {"glyph": BG_THRESHOLD, "control": CONTROL_THRESHOLD}.get(mode, SURFACE_THRESHOLD)
 
     def recolor(r, g, b, a):
@@ -266,30 +322,27 @@ def _recolor_fn(transform, mode):
     return recolor
 
 
-def _palette_counts(payload, width, height):
+def _palette_rows(payload, width, height):
+    """Palette indices, one list per row."""
     pal, chunks, depth = payload
     row_bytes = (width * depth + 7) // 8
     raw = _inflate([b for k, b in chunks if k == b"IDAT"], (row_bytes + 1) * height)
     data = _unfilter(raw, row_bytes, height, 1)
-    counts = [0] * len(pal)
-    per_byte = 8 // depth
+    shifts = range(8 - depth, -1, -depth)
     mask = (1 << depth) - 1
+    rows = []
     for y in range(height):
         row = data[y * row_bytes:(y + 1) * row_bytes]
-        if depth == 8:
-            for v in row:
-                if v < len(counts):
-                    counts[v] += 1
-            continue
-        n = 0
+        rows.append(row if depth == 8 else [(v >> s) & mask for v in row for s in shifts][:width])
+    return rows
+
+
+def _palette_counts(payload, width, height):
+    counts = [0] * len(payload[0])
+    for row in _palette_rows(payload, width, height):
         for v in row:
-            for k in range(per_byte):
-                if n >= width:
-                    break
-                idx = (v >> (8 - depth * (k + 1))) & mask
-                if idx < len(counts):
-                    counts[idx] += 1
-                n += 1
+            if v < len(counts):
+                counts[v] += 1
     return counts
 
 
@@ -311,6 +364,12 @@ def dark_png(data, transform, mode=None):
             counts = _palette_counts(payload, width, height)
             total = width * height
         mode = mode or _classify(((r, g, b, a, c) for (r, g, b, a), c in zip(pal, counts)), total)
+        if not mode and total:
+            def rows():
+                clear = (0, 0, 0, 0)
+                return [[pal[v] if v < len(pal) else clear for v in row] for row in _palette_rows(payload, width, height)]
+            if _is_state_sprite([p + (c,) for p, c in zip(pal, counts)], rows, width, height):
+                mode = "states"
         if not mode:
             return None
         recolor = _recolor_fn(transform, mode)
@@ -323,6 +382,12 @@ def dark_png(data, transform, mode=None):
                 k = (px[i], px[i + 1], px[i + 2])
                 counts[k] = counts.get(k, 0) + 1
         mode = _classify(((r, g, b, 255, w) for (r, g, b), w in counts.items()), width * height)
+        if not mode:
+            def pixel_rows():
+                pixels = list(zip(px[0::4], px[1::4], px[2::4], px[3::4]))
+                return [pixels[y * width:(y + 1) * width] for y in range(height)]
+            if _is_state_sprite([k + (255, w) for k, w in counts.items()], pixel_rows, width, height):
+                mode = "states"
     if not mode:
         return None
     recolor = _recolor_fn(transform, mode)

@@ -136,6 +136,25 @@ echo $(($(date +%s) + 86400)) >var/last-request
 echo '{"state":"failed"}' >DarkMode/ui/status.json
 t "last request in the future (clock was set back)" "$(call bob '{}')" "$started"
 
+echo "== Log for the log window"
+reset
+echo 1.2.3 >DarkMode/VERSION
+printf 'productversion="7.1.1"\nbuildnumber="42962"\nsmallfixnumber="10"\n' >dsmver
+printf 'upnpmodelname="DS415+"\n' >dsminfo
+{ seq 300; printf 'a "quoted" \\ line \303\274 \377\n'; } >var/regen.log
+log() { QUERY_STRING=log DARKMODE_DSM_VERSION="$W/dsmver" DARKMODE_DSM_INFO="$W/dsminfo" call "$1" ''; }
+t "user: no log" "$(log bob)" "$denied"
+t "anonymous: no log" "$(log none)" "$denied"
+t "log request without the header" "$(X='' log admin)" "$denied"
+log admin | sed 's/^200 //' >log.json
+t "admin: versions and the last 60 lines" "$($PY -c '
+import io, json
+r = json.load(io.open("log.json", encoding="utf-8")); l = r["log"].split("\n")
+print(r["ok"], r["package"], r["version"], r["dsm"], r["model"], bool(r["arch"]), len(l), l[0], l[-1] == u"a \"quoted\" \\ line \u00fc \ufffd")' | tr -d "(),'" | sed "s/u\([A-Z0-9]\)/\1/g")" "True DarkMode 1.2.3 7.1.1-42962 Update 10 DS415+ True 60 242 True"
+rm var/regen.log
+t "admin: no log yet" "$(log admin | grep -c '"log": ""')" "1"
+t "log request starts no build" "$(ls runs 2>/dev/null)" ""
+
 echo "== regen.cgi on DSM 6 (sign-in through DSM's Web API)"
 # authenticate.cgi cannot run as the package user there. The stand-in for curl
 # reads its options from stdin, like curl -K -, answers like DSM and notes its
@@ -516,6 +535,27 @@ console.log(out.join(" | "));
 JS
   t "notification of the first build" "$(node notice.js "$ROOT/src/ui/DarkMode.core.js")" "no bar | 40 % | done | 100 % | running:0 | running:0,closed | running:0 | failed | no bar | running:0 | silent | running:0 | 9 % | done | 100 % | running:0"
 fi
+if command -v node >/dev/null; then
+  cat >logwin.js <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const from = src.indexOf("SYNO.SDS.DarkMode.LogWindow = (function");
+const SYNO = { SDS: { DarkMode: { APP: "app" } } };
+new Function("SYNO", "_TT", src.slice(from, src.indexOf("// ------", from)))(SYNO, (a, s, k) => s + ":" + k);
+const theme = { browser: "UA", mode: "auto", dark: true, ready: false, state: "running" }, r = SYNO.SDS.DarkMode.LogWindow.report;
+console.log(r({ version: "1.2.3", package: "DarkMode", dsm: "7.1.1-1", model: "DS415+", arch: "armv7l", log: "x\ny" }, theme).replace(/\n/g, "|"));
+console.log(r(null, theme).replace(/\n/g, "|"));
+// The file may run again only when DSM destroyed the tray (package update).
+const guard = new Function("SYNO", "return " + src.match(/^if \((!SYNO\.SDS\.DarkMode\.start.*)\) \(function/m)[1]);
+console.log([{}, { start: 1 }, { start: 1, tray: {} }, { start: 1, tray: { isDestroyed: true } }].map(d => !!guard({ SDS: { DarkMode: d } })).join(" "));
+JS
+  t "report of the log window, takeover after an update" "$(node logwin.js "$ROOT/src/ui/DarkMode.core.js")" "Dark Mode for DSM 1.2.3 (DarkMode)|DSM 7.1.1-1, DS415+, armv7l|Browser: UA|Theme: mode auto, dark, stylesheet not loaded, build running||x|y
+Dark Mode for DSM|DSM: unknown|Browser: UA|Theme: mode auto, dark, stylesheet not loaded, build running||log:denied
+true false false true"
+fi
+t "log texts in the catalogs and preloaded" "$(for k in show title loading denied copy copied select report close; do
+  for f in enu ger; do sed -n '/^\[log\]/,/^\[/p' "$ROOT/src/ui/texts/$f/strings" | grep -c "^$k="; done
+  grep -c "\"log:$k\"" "$ROOT/src/ui/config"
+done | tr -d '\n')" "111111111111111111111111111"
 t "build texts in the catalogs and preloaded" "$(for k in title running done failed; do
   for f in enu ger; do sed -n '/^\[build\]/,/^\[/p' "$ROOT/src/ui/texts/$f/strings" | grep -c "^$k="; done
   grep -c "\"build:$k\"" "$ROOT/src/ui/config"
@@ -525,7 +565,7 @@ echo "== Charts of DSM 6 (Flotr)"
 if command -v node >/dev/null; then
   cat >flotr.js <<'JS'
 const src = require("fs").readFileSync(process.argv[2], "utf8");
-const from = src.indexOf("SYNO.SDS.DarkMode.Charts = (function");
+const from = src.indexOf("SYNO.SDS.DarkMode.Charts = ");
 const code = src.slice(from, src.indexOf("// ------", from));
 const SYNO = { SDS: { DarkMode: { Palette: { transform: (c, role) => role + "(" + c + ")" } } } };
 const draw = (el, data, opts) => opts.grid.backgroundColor + " " + opts.grid.tickColor;
@@ -595,6 +635,42 @@ for path in ("scripts/ext-3/ux/images/default/1x/Components/radio_button.png",
     print(path.split("/")[-2], bool(darkgen.CONTROL_SPRITE_RE.search(path)))
 PY
 t "widget sprites of DSM 6" "$($PY ctl.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "classified: None;control: [(1, 1, 1), (1, 1, 1), (2, 2, 2), (0, 145, 249)];Components True;Components True;login False;"
+
+cat >states.py <<'PYEOF'
+from __future__ import print_function
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import darkgen, darkimg
+G, B, W, L, O = (65, 75, 85, 255), (5, 127, 235, 255), (255, 255, 255, 255), (200, 210, 220, 255), (0, 0, 0, 0)
+def look(name, cells, w=8, side=False):
+    """cells: one glyph line per state (2 of 8 pixels), stacked or side by side."""
+    px = bytearray()
+    if side:
+        for y in range(8):
+            for c in cells:
+                for p in ([O, c[0], c[-1]] + [O] * 5 if y in (3, 4) else [O] * 8):
+                    px += bytearray(p)
+        w = 8 * len(cells)
+    else:
+        for c in cells:
+            for y in range(8):
+                for p in ([O, c[0], c[-1]] + [O] * 5 if y in (3, 4) else [O] * 8):
+                    px += bytearray(p)
+    h = len(px) // 4 // w
+    out = darkimg.dark_png(darkimg.encode_rgba(w, h, px), darkgen.transform)
+    if not out:
+        print(name, "as is"); return
+    q = darkimg.decode_png(out)[3]
+    print(name, " ".join(sorted(set("%d,%d,%d" % tuple(q[i:i + 3]) for i in range(0, len(q), 4) if q[i + 3]))))
+look("stacked", [[G], [B], [B]])
+look("side by side", [[G], [B], [B]], side=True)
+look("white when selected", [[G], [B], [W]])
+look("two colors in a line", [[G, B], [B, G], [G, B]])
+look("blue only", [[B], [B]])
+look("light grey", [[L], [B], [B]])
+PYEOF
+t "icons in several states" "$($PY states.py "${DARKIMG_DIR:-$ROOT/src/lib}" | tr '\n' ';')" "stacked 196,202,208 5,127,235;side by side 196,202,208 5,127,235;white when selected 196,202,208 255,255,255 5,127,235;two colors in a line as is;blue only as is;light grey as is;"
 
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]

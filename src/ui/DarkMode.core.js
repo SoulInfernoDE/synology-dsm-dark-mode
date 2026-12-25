@@ -12,8 +12,11 @@
 Ext.namespace("SYNO.SDS.DarkMode");
 
 // Runs once per page: a second start of the app loads this file again, and
-// redefining the objects would replace the running theme state.
-if (!SYNO.SDS.DarkMode.start) (function () {
+// redefining the objects would replace the running theme state. When the package
+// was updated or restarted, DSM has destroyed the old tray and starts the app
+// again in the open desktop: the (new) code then takes over from the old one.
+if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tray.isDestroyed)) (function () {
+  SYNO.SDS.DarkMode.tray = null;
 
   SYNO.SDS.DarkMode.APP = "SYNO.SDS.DarkMode.Instance";
   // The package folder in the DSM web root ("webman/3rdparty/<package>/"), from
@@ -170,7 +173,9 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   // Charts: ECharts draws on a canvas, so its options get the dark palette.
   // --------------------------------------------------------------------------
 
-  SYNO.SDS.DarkMode.Charts = (function () {
+  // Hooks into the page (chart libraries, observers) stay with the object that
+  // made them, also when this file runs again: "x = x || ...".
+  SYNO.SDS.DarkMode.Charts = SYNO.SDS.DarkMode.Charts || (function () {
     const P = SYNO.SDS.DarkMode.Palette;
     const ORIGINAL = "__dsmDarkOriginal";
     const TEXT_KEYS = /^(textStyle|axisLabel|label|title|subtextStyle|legend|nameTextStyle|axisPointer)$/;
@@ -353,7 +358,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   // darkgen.py).
   // --------------------------------------------------------------------------
 
-  SYNO.SDS.DarkMode.RuntimeStyles = (function () {
+  SYNO.SDS.DarkMode.RuntimeStyles = SYNO.SDS.DarkMode.RuntimeStyles || (function () {
     const P = SYNO.SDS.DarkMode.Palette;
     const BOOST = ":not(#dsmdark)";
     const ROLES = {
@@ -604,7 +609,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   // light plate behind them in dark mode, so the artwork itself stays as it is.
   // --------------------------------------------------------------------------
 
-  SYNO.SDS.DarkMode.PackageIcons = (function () {
+  SYNO.SDS.DarkMode.PackageIcons = SYNO.SDS.DarkMode.PackageIcons || (function () {
     const SELECTOR = "img.syno-pkg-icon-img";
     const PLATE = "dsmdark-icon-plate";
     const SIZE = 64;           // analysis resolution
@@ -716,6 +721,79 @@ if (!SYNO.SDS.DarkMode.start) (function () {
   })();
 
   // --------------------------------------------------------------------------
+  // Log window: what the NAS did, with the facts a bug report needs
+  // --------------------------------------------------------------------------
+
+  SYNO.SDS.DarkMode.LogWindow = (function () {
+    const DM = SYNO.SDS.DarkMode;
+    const ISSUES = "https://github.com/SoulInfernoDE/synology-dsm-dark-mode/issues/new";
+    const T = key => _TT(DM.APP, "log", key);
+    let win = null;
+
+    // English on purpose: it is meant for bug reports. "info" comes from
+    // regen.cgi, which answers administrators only.
+    function report(info, theme) {
+      const dsm = info ? "DSM " + info.dsm + ", " + info.model + ", " + info.arch : "DSM: unknown";
+      return [
+        "Dark Mode for DSM" + (info ? " " + info.version + " (" + info.package + ")" : ""),
+        dsm,
+        "Browser: " + theme.browser,
+        "Theme: mode " + theme.mode + ", " + (theme.dark ? "dark" : "light") + ", stylesheet " + (theme.ready ? "loaded" : "not loaded")
+          + ", build " + theme.state,
+        "",
+        info ? info.log || "(empty log)" : T("denied")
+      ].join("\n").trim();
+    }
+
+    async function load() {
+      let info = null;
+      try {
+        const res = await fetch(DM.BASE + "regen.cgi?log", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-DSM-Dark": "1", "X-SYNO-TOKEN": SYNO.SDS.Session.SynoToken || "" }
+        });
+        const answer = await res.json();
+        if (answer.ok && typeof answer.log === "string") info = answer;
+      } catch (e) { /* shown as "denied" */ }
+      const Theme = DM.Theme;
+      const state = await Theme.buildState();
+      return report(info, { browser: navigator.userAgent, mode: Theme.getMode(), dark: Theme.isDark(), ready: Theme.ready(), state: state });
+    }
+
+    function open() {
+      if (win && !win.isDestroyed) return;
+      const field = new SYNO.ux.TextArea({ readOnly: true, value: T("loading"), cls: "sds-darkmode-log" });
+      // navigator.clipboard needs HTTPS, which many DSM desktops lack.
+      const copy = button => {
+        const area = field.el.dom;
+        area.focus();
+        area.select();
+        const done = document.execCommand("copy");
+        button.setText(T(done ? "copied" : "select"));
+        setTimeout(() => { if (!button.isDestroyed) button.setText(T("copy")); }, 2500);
+      };
+      win = new SYNO.SDS.ModalWindow({
+        title: T("title"),
+        width: Math.min(760, window.innerWidth - 40),
+        height: Math.min(480, window.innerHeight - 80),
+        layout: "fit",
+        resizable: true,
+        items: [field],
+        buttons: [
+          { xtype: "syno_button", btnStyle: "grey", text: T("copy"), handler: copy },
+          { xtype: "syno_button", btnStyle: "grey", text: T("report"), handler: () => window.open(ISSUES, "_blank", "noopener") },
+          { xtype: "syno_button", btnStyle: "blue", text: T("close"), handler: () => win.close() }
+        ]
+      });
+      win.open ? win.open() : win.show();
+      load().then(text => { if (!field.isDestroyed) field.setValue(text); });
+    }
+
+    return { open: open, report: report };
+  })();
+
+  // --------------------------------------------------------------------------
   // First build: DSM's own notification with DSM's own progress bar
   // --------------------------------------------------------------------------
 
@@ -820,6 +898,9 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     let checking = false;    // a freshness check is running
     let lastCheck = 0;
     let waiting = false;     // a poll for a new build is running
+    // After a package update the next Theme takes over; this one then rests.
+    const epoch = DM.themeEpoch = (DM.themeEpoch || 0) + 1;
+    const active = () => DM.themeEpoch === epoch;
 
     function ownLinks() {
       return Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
@@ -902,6 +983,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     }
 
     function apply() {
+      if (!active()) return;
       const text = mode === "dark" ? "all" : mode === "light" ? "not all" : DM.AUTO_MEDIA;
       for (const block of darkBlocks()) {
         if (block.media.mediaText !== text) block.media.mediaText = text;
@@ -997,7 +1079,10 @@ if (!SYNO.SDS.DarkMode.start) (function () {
           body: JSON.stringify({ sheets: missing, all: loadedSheets() })
         });
         answer = await res.json();
-      } catch (e) { return; }
+      } catch (e) {
+        // The package is just being installed: without a build, wait for it.
+        if (build) return;
+      }
       if (((answer && answer.started) || !build) && !waiting) {
         waiting = true;
         // Without a build the page can still be dark from the browser's cache
@@ -1027,9 +1112,19 @@ if (!SYNO.SDS.DarkMode.start) (function () {
     // status file is asked for while the NAS works.
     function waitForRebuild(old, started, first) {
       setTimeout(async () => {
+        if (!active()) return;
         const state = await buildState();
         if (first && state === "running" && isDark()) DM.BuildNotice.show(percent);
-        else if (first && state === "failed") DM.BuildNotice.fail();
+        else if (state === "failed") {
+          DM.BuildNotice.fail();
+          // The next attempt comes with the next sign-in or reload: stop asking,
+          // so the disks of the NAS can sleep. Not at once: a slow NAS may still
+          // report the last failure while a new build is about to start.
+          if (Date.now() - started > 30000) {
+            waiting = false;
+            return;
+          }
+        }
         if (state !== "running") {
           const manifest = await loadManifest();
           const build = buildOf(manifest);
@@ -1094,6 +1189,7 @@ if (!SYNO.SDS.DarkMode.start) (function () {
         // which the browser may have cached before the theme was built: point it
         // to the current build right away.
         new MutationObserver(records => {
+          if (!active()) return;
           let replaced = false;
           for (const record of records) {
             for (const node of record.addedNodes) {
@@ -1422,6 +1518,16 @@ if (!SYNO.SDS.DarkMode.start) (function () {
           this.buttonColor
         );
       }
+      settings.push(new Ext.BoxComponent({
+        cls: "sds-darkmode-loglink",
+        html: "<button type=\"button\">" + text("log", "show") + "</button>",
+        listeners: {
+          afterrender: field => field.el.dom.querySelector("button").addEventListener("click", () => {
+            this.hide();
+            SYNO.SDS.DarkMode.LogWindow.open();
+          })
+        }
+      }));
       this.callParent([Ext.apply({
         title: T("app", "title"),
         cls: "sds-darkmode-panel",

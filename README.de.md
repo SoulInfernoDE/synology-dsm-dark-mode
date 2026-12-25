@@ -191,6 +191,14 @@ Erstellung angehalten, bleibt kein Prozess zurück. Unter DSM 6 folgt der
 vollständige Aufbau jetzt in derselben Sitzung, wenn sich ein Administrator
 anmeldet, während der kurze erste läuft.
 
+Seit 1.0.12 (DSM 6.2.4, 7.1.1 und 7.4.1): Kleine DSM-Symbole mit mehreren
+Zuständen (grau, unter der Maus blau) sind lesbar, unter DSM 7.4.1 sind das 172
+Bilder mehr. Ein offenes DSM wird nach einem Update des Pakets von selbst wieder
+dunkel; geprüft mit Updates von 1.0.11 unter 7.1.1 und 7.4.1. Das Menü kann das
+Protokoll anzeigen. Ein offenes DSM im Leerlauf verursacht auf dem NAS keine
+Anfragen, keine Prozesse und keine Schreibzugriffe, die Festplatten können also
+schlafen.
+
 Was sich von 7.2.2 zu 7.4.1 geändert hat und wie das Paket damit umgeht:
 
 - Die Ladereihenfolge der Modul-Stylesheets ist komplett anders. Der
@@ -257,8 +265,13 @@ einigen Minuten; bis dahin bleibt DSM hell, und eine Benachrichtigung auf dem
 Desktop zeigt den Fortschritt, ebenso das Menü in der Taskleiste. Unter DSM 6
 wird der größte Teil des Designs nach einer Neuinstallation erst erstellt, wenn
 sich zum ersten Mal ein Administrator anmeldet; bis dahin ist nur ein Teil des
-Desktops dunkel. Kann das Design nicht erstellt werden, steht das im Menü, zusammen mit der Protokolldatei
-(`/var/packages/<Paket>/var/regen.log`, unter DSM 6 in `etc` statt `var`).
+Desktops dunkel.
+
+Wenn etwas nicht klappt, öffnet **Protokoll anzeigen** unten im Taskleisten-Menü
+das Protokoll mit den Versionen von Paket und DSM, dem Modell und dem Browser
+(nur für Administratoren). **Kopieren** legt es für eine Meldung in die
+Zwischenablage; von selbst wird nichts verschickt. Die Datei ist
+`/var/packages/<Paket>/var/regen.log`, unter DSM 6 in `etc` statt `var`.
 
 ## Grenzen
 
