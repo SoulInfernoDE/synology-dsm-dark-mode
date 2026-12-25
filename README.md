@@ -10,6 +10,12 @@ A real dark theme for the Synology DSM 7 desktop (and DSM 6.2.4), delivered as
 a normal DSM package (no root, no changes to system files, survives DSM
 updates).
 
+> **Please regard it as a beta.** Package Center offers it as a normal package,
+> so that everyone can find it, but it still needs tests with more DSM versions
+> on real devices. If something does not look right, use **Show log** in the
+> taskbar menu and [report it](https://github.com/SoulInfernoDE/synology-dsm-dark-mode/issues).
+> Reports that it works on your model are welcome, too.
+
 - Login page, desktop, taskbar, widgets, Control Panel, Package Center,
   File Station, Storage Manager, Resource Monitor, DSM Help, Security Advisor,
   Support Center and the other built-in apps.

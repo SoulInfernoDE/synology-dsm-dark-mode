@@ -10,6 +10,13 @@ Ein echtes dunkles Design für den Desktop von Synology DSM 7 (und DSM 6.2.4),
 ausgeliefert als normales DSM-Paket (ohne Root, ohne Änderungen an
 Systemdateien, übersteht DSM-Updates).
 
+> **Bitte weiterhin als Beta ansehen.** Das Paket-Zentrum bietet es als normales
+> Paket an, damit alle es finden, es braucht aber noch Tests mit mehr
+> DSM-Versionen auf echten Geräten. Wenn etwas nicht stimmt, bitte **Protokoll
+> anzeigen** im Taskleisten-Menü benutzen und es
+> [melden](https://github.com/SoulInfernoDE/synology-dsm-dark-mode/issues). Auch
+> Rückmeldungen, dass es auf einem Modell läuft, sind willkommen.
+
 - Anmeldeseite, Desktop, Taskleiste, Widgets, Systemsteuerung, Paket-Zentrum,
   File Station, Speicher-Manager, Ressourcen-Monitor, DSM-Hilfe,
   Sicherheitsberater, Support-Center und die übrigen integrierten Apps.
