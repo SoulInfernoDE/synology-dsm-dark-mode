@@ -103,7 +103,7 @@ Auf diesen Geräten läuft es laut Rückmeldungen von Nutzern:
 | --- | --- |
 | 7.4.1 | DS116, DS118, DS218, DS916+, DS920+ |
 | 7.3.2 | DS423+ oder DS220+ (die Rückmeldung nannte nicht, welches) |
-| 7.1.1 | DS415+ |
+| 7.1.1 | DS215+, DS415+ |
 
 In Virtual DSM wurde es außerdem mit 7.4.1, 7.2.2, 7.1.1 und 6.2.4 getestet. Ihr
 Modell fehlt?

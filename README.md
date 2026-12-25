@@ -99,7 +99,7 @@ Users reported that it works on these devices:
 | --- | --- |
 | 7.4.1 | DS116, DS118, DS218, DS916+, DS920+ |
 | 7.3.2 | DS423+ or DS220+ (the report did not say which) |
-| 7.1.1 | DS415+ |
+| 7.1.1 | DS215+, DS415+ |
 
 In Virtual DSM it was also tested with 7.4.1, 7.2.2, 7.1.1 and 6.2.4. Is your
 model missing? [Tell us](https://github.com/SoulInfernoDE/synology-dsm-dark-mode/issues/new)
