@@ -62,7 +62,7 @@ def mtime_ns(st):
     return getattr(st, "st_mtime_ns", None) or int(st.st_mtime * 1000000000)
 
 
-GENERATOR_VERSION = 6
+GENERATOR_VERSION = 8
 MEDIA_AUTO = "(prefers-color-scheme: dark)"
 BOOST = ":not(#dsmdark)"
 OWN_DIR = "webman/3rdparty/DarkMode/"
@@ -70,7 +70,13 @@ OWN_PREFIX = "../../../"  # from OWN_DIR back to the DSM web root
 IMG_DIR = "dark-img"      # recolored images, relative to the generated file
 # Light widget images of DSM 6's Ext 3 widgets that the classification leaves
 # alone (see darkimg.dark_png): checkbox and radio sprites, tab strip shadow.
-CONTROL_SPRITE_RE = re.compile(r"(?:^|/)Components/(?:checkbox|radio_button|tab_shadow)\.png\Z")
+# Synology Drive has its own ones, and stars that are white with a grey outline
+# while a file is not marked: left alone, they would all look marked.
+TITLE_IMAGE_RE = re.compile(r"/logo_[\w-]+\.png\Z")  # logo and name of an app
+CONTROL_SPRITE_RE = re.compile(
+    r"(?:^|/)(?:Components/(?:checkbox|radio_button|tab_shadow)"
+    r"|_Component/\dx/_Drive/(?:checkbox|radio_button)"
+    r"|_Asset/\dx/_Common/icon_starred)\.png\Z")
 
 # --------------------------------------------------------------------------
 # Color math (sRGB <-> OKLab / OKLCH)
@@ -648,6 +654,15 @@ def is_cover_rule(prelude):
     return bool(subjects) and all(COVER_RE.search(s) for s in subjects)
 
 
+# Documents of Synology Office keep their paper and their colors: those belong
+# to the author. Everything around them turns dark.
+PAPER_RE = re.compile(r"\.ProseMirror\b|\.syno-o-doc-pm-|\.syno-o-slide-note")
+
+# The round button of the login page: DSM's blue does not change, and the pages
+# of single apps give it their own color, which a copy would cover.
+LOGIN_BUTTON_RE = re.compile(r"\.login-btn\b")
+
+
 def is_button_rule(prelude):
     """True if every selector of the rule ends in a button."""
     subjects = [re.split(r"[\s>+~]+", s.strip())[-1] for s in split_top(prelude, ",")]
@@ -782,6 +797,8 @@ class Images:
             if ext == ".png":
                 mode = "control" if CONTROL_SPRITE_RE.search(web) else None
                 new = darkimg.dark_png(data, transform, mode)
+                if not new and TITLE_IMAGE_RE.search(web):
+                    new = darkimg.dark_png(data, transform, "title")
             else:
                 text = darkimg.dark_svg(data.decode("utf-8", "replace"), parse_color, transform)
                 new = text.encode("utf-8") if text else None
@@ -835,9 +852,12 @@ class Images:
 
 def login_logos(root, images):
     """Rules that swap the title of an app's own login page (Audio Station,
-    File Station), an <img> with black letters, for its recolored variant."""
+    Photos, Calendar), an <img> with black letters, for its recolored variant."""
     rules = []
-    for path in sorted(glob.glob(os.path.join(root, "webman/3rdparty/*/images/[12]x/logo_*.png"))):
+    paths = set()
+    for folder in ("images/[12]x", "images/_[12]x", "images/*/[12]x", "assets/images/*/[12]x", "images/*/[12]x/*"):
+        paths.update(glob.glob(os.path.join(root, "webman/3rdparty/*", folder, "logo_*.png")))
+    for path in sorted(paths):
         web = os.path.relpath(path, root).replace(os.sep, "/")
         dark = images.variant(web) if re.match(r"[\w./-]+\Z", web) else None
         if dark:
@@ -1036,6 +1056,12 @@ class Generator:
                 continue
             if "{" in body:
                 continue
+            if base_dir.endswith("login/dist") and LOGIN_BUTTON_RE.match(prelude.strip()):
+                continue
+            if PAPER_RE.search(prelude):
+                prelude = ",".join(s for s in split_top(prelude, ",") if not PAPER_RE.search(s))
+                if not prelude:
+                    continue
             decls = self.convert_decls(body, base_dir, is_button_rule(prelude), is_cover_rule(prelude))
             if decls:
                 self.stats["rules"] += 1

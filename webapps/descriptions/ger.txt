@@ -1,0 +1,1 @@
+Zusatz für Dark Mode for DSM: stellt auch Apps mit eigener Webseite dunkel dar. Braucht Dark Mode for DSM und richtet sich nach dessen Einstellungen. Solange es läuft, ergänzt es eine Regel in DSMs Webserver; an DSM und den Apps wird nichts verändert. Läuft ohne Root.

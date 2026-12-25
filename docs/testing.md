@@ -27,6 +27,31 @@ stylesheet, build when the start page is not reachable (reverse proxy).
 
 The newest version comes first.
 
+### Add-on for web apps 0.9.0
+
+*DSM 7.4.1; with Dark Mode for DSM 1.0.15*
+
+Pages of Drive, Calendar, Contacts and Office (document, spreadsheet, slides), opened
+from DSM and by their own addresses, with menus, settings, dialogs and the preview of
+Drive: no light areas besides the paper of documents. Login pages of Drive, Calendar,
+Contacts and Photos, and signing in on the page of Drive. The user's choice of
+light or dark counts there as well. The web server delivers the original files byte for
+byte behind the few added lines; it was checked on DSM's ports and on port 80,
+with and without a domain of its own for DSM, with the package stopped, started and
+installed through Package Center. Installing it reloads the web server and restarts
+nothing. Pages behind a shared link of Drive load none of the added lines, for guests
+and for signed-in users. Users who are not administrators were imitated by letting
+the NAS refuse new stylesheets: Drive, Calendar and Contacts are dark all the same.
+DSM 7.1.1 refuses the package and keeps everything as it is.
+
+### 1.0.15
+
+*DSM 6.2.4, 7.1.1 and 7.4.1*
+
+Supports the add-on for web apps; nothing visible changes on the desktop. The button on
+the login pages of single apps keeps the color of the app. `tests/run.sh` passes with
+Python 3 and with Python 2.7 on DSM 6.
+
 ### 1.0.14
 
 *DSM 6.2.4, 7.1.1 and 7.4.1*

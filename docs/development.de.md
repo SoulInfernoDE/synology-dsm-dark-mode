@@ -14,7 +14,8 @@ steht unter [Funktionsweise](how-it-works.de.md).
 ```
 
 Ergebnis sind `dist/DarkMode-<Version>-noarch.spk` (DSM 7.0 oder neuer) und
-`dist/DarkMode-<Version>-dsm6-noarch.spk` (DSM 6.2.4) mit gleichem Inhalt, für
+`dist/DarkMode-<Version>-dsm6-noarch.spk` (DSM 6.2.4) mit gleichem Inhalt (dazu der
+Zusatz `dist/DarkModeWebApps-<Version>-noarch.spk` aus `webapps/`), für
 jedes Modell. DSM 6 und DSM 7 lehnen jeweils das Paket des anderen ab.
 
 DSM 6 installiert ab Werk nur signierte Pakete. Mit `SIGN_KEY=<Fingerabdruck>`

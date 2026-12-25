@@ -355,7 +355,7 @@ def _icon_boxes(alpha, width, height):
     return list(boxes.values())
 
 
-def _recolor_sheet(px, width, height, transform):
+def _recolor_sheet(px, width, height, transform, least=SHEET_MIN_ICONS):
     """Recolor the dark grey icons of a sprite that mixes them with others.
 
     DSM packs the icons of an app into one image: grey, blue and white states,
@@ -369,7 +369,7 @@ def _recolor_sheet(px, width, height, transform):
     if not visible or visible > SHEET_COVERAGE * width * height:
         return False
     boxes = _icon_boxes(alpha, width, height)
-    if not SHEET_MIN_ICONS <= len(boxes) <= SHEET_MAX_ICONS:
+    if not least <= len(boxes) <= SHEET_MAX_ICONS:
         return False
     recolor = _recolor_fn(transform, "glyph")
     changed = False
@@ -498,9 +498,16 @@ def dark_png(data, transform, mode=None):
     mode: None (classify the image), or "control" for widget images such as
     checkbox and radio sprites: light plates with grey borders (and a colored
     mark), which the classification cannot tell from white glyphs made for
-    dark backgrounds.
+    dark backgrounds. "title" for the logo and name of an app: like a sprite
+    of many icons, but in small sizes the letters join into two or three.
     """
     width, height, kind, payload = decode_png(data)
+    if mode == "title":
+        if kind == "palette":
+            pal = payload[0]
+            payload = bytearray(v for row in _palette_rows(payload, width, height)
+                                for i in row for v in (pal[i] if i < len(pal) else (0, 0, 0, 0)))
+        return encode_rgba(width, height, payload) if _recolor_sheet(payload, width, height, transform, 2) else None
     if kind == "palette":
         pal, chunks, _depth = payload
         if not any(k == b"IHDR" for k, _ in chunks) or _interlaced(chunks):

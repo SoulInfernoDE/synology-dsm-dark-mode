@@ -1,0 +1,11 @@
+#!/bin/sh
+# Nothing runs here: DSM itself adds the web server rules of the package on
+# start and removes them on stop (conf/resource).
+FLAG="${SYNOPKG_PKGVAR:-/var/packages/${SYNOPKG_PKGNAME:-DarkModeWebApps}/var}/enabled"
+
+case "$1" in
+  start) touch "$FLAG" ;;
+  stop) rm -f "$FLAG" ;;
+  status) [ -f "$FLAG" ] || exit 3 ;;
+esac
+exit 0

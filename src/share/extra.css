@@ -137,3 +137,30 @@ iframe[src*="/cgi/knowledgebase/"] {
   --dsm-dark-button-split: initial;
   --dsm-dark-button-border-rest: initial;
 }
+
+/* Synology Drive shows a disabled toolbar button only by a slightly lighter
+   grey, which looks like an enabled one on a dark background. */
+.syno-d-theme .syno-d-round-button.x-item-disabled .x-btn-text {
+  opacity: 0.4;
+}
+
+/* The title of Synology Calendar is a drawing with a fixed color. */
+.icn_calendar_logo_text svg path[fill="#141414"] {
+  fill: currentColor;
+}
+
+/* Selection lists of Synology Contacts: a script adds their rules one by one,
+   where they cannot be found. */
+.Contacts_ReactSelect__control:not(#dsmdark),
+.Contacts_ReactSelect__menu:not(#dsmdark) {
+  background-color: #1e1e1e;
+  border-color: #3e4246;
+}
+.Contacts_ReactSelect__single-value:not(#dsmdark),
+.Contacts_ReactSelect__option:not(#dsmdark) {
+  color: #c4cad0;
+}
+.Contacts_ReactSelect__option--is-focused:not(#dsmdark),
+.Contacts_ReactSelect__option--is-selected:not(#dsmdark) {
+  background-color: #2b3036;
+}

@@ -1,0 +1,10 @@
+{
+  "web-config": {
+    "nginx-static-config": {
+      "enable": [
+        { "relpath": "web/dsm.conf", "type": "dsm" },
+        { "relpath": "web/www.conf", "type": "www" }
+      ]
+    }
+  }
+}

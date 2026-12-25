@@ -29,6 +29,32 @@ Proxy).
 
 Die neueste Version steht zuerst.
 
+### Zusatz für Web-Apps 0.9.0
+
+*DSM 7.4.1; mit Dark Mode for DSM 1.0.15*
+
+Seiten von Drive, Calendar, Contacts und Office (Dokument, Tabelle, Folien), aus DSM
+heraus und über ihre eigenen Adressen geöffnet, mit Menüs, Einstellungen, Dialogen und
+der Vorschau von Drive: keine hellen Flächen außer dem Papier der Dokumente.
+Anmeldeseiten von Drive, Calendar, Contacts und Photos sowie die Anmeldung auf der Seite
+von Drive. Die Wahl des Benutzers zwischen Hell und Dunkel gilt auch dort. Der Webserver
+liefert die Originaldateien hinter den wenigen ergänzten Zeilen bytegenau aus; geprüft
+auf DSMs Ports und auf Port 80, mit und ohne eigene Domain für DSM, mit
+angehaltenem, gestartetem und über das Paket-Zentrum installiertem Paket. Die
+Installation lädt den Webserver neu und startet nichts anderes neu. Seiten hinter einem
+Freigabe-Link von Drive laden keine der ergänzten Zeilen, weder für Gäste noch für
+angemeldete Benutzer. Benutzer ohne Administratorrechte wurden nachgestellt, indem das
+NAS neue Stylesheets ablehnte: Drive, Calendar und Contacts sind trotzdem dunkel. DSM 7.1.1 lehnt das
+Paket ab und lässt alles, wie es ist.
+
+### 1.0.15
+
+*DSM 6.2.4, 7.1.1 und 7.4.1*
+
+Unterstützt den Zusatz für Web-Apps; am Desktop ändert sich nichts Sichtbares. Der Knopf
+auf den Anmeldeseiten einzelner Apps behält deren Farbe. `tests/run.sh` läuft mit
+Python 3 und unter DSM 6 mit Python 2.7 durch.
+
 ### 1.0.14
 
 *DSM 6.2.4, 7.1.1 und 7.4.1*

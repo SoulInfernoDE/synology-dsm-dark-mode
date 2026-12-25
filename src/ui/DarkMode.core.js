@@ -19,6 +19,8 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
   SYNO.SDS.DarkMode.tray = null;
 
   SYNO.SDS.DarkMode.APP = "SYNO.SDS.DarkMode.Instance";
+  // The page of a single app, such as Synology Drive (see web/standalone.js).
+  SYNO.SDS.DarkMode.STANDALONE = !!_S("standalone");
   // The package folder in the DSM web root ("webman/3rdparty/<package>/"), from
   // DSM's own app configuration: the package name differs between the GitHub
   // and the SynoCommunity package.
@@ -397,6 +399,7 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
     let own = null;
     let media = "not all";
     let rootVars = null;
+    let unknown = () => [];  // <link> elements the build on the NAS lacks
     let timer = null;
 
     function customRole(name) {
@@ -442,6 +445,8 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
     const isButtonRule = selector => splitTop(selector).every(s => BUTTON.test(s.split(/[\s>+~]+/).pop()));
     // Same choice as is_cover_rule() in darkgen.py.
     const COVER = /wallpaper|mask|overlay|backdrop/i;
+    // Same choice as PAPER_RE in darkgen.py.
+    const PAPER = /\.ProseMirror\b|\.syno-o-doc-pm-|\.syno-o-slide-note/;
     const isCoverRule = selector => splitTop(selector).every(s => COVER.test(s.split(/[\s>+~]+/).pop()));
     const isButtonVariable = name => BUTTON.test(name) && !/border-action|__input/i.test(name);
 
@@ -520,6 +525,8 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
         if (rule.type === CSSRule.STYLE_RULE) {
           const st = rule.style;
           const decls = [];
+          const selectors = splitTop(rule.selectorText).filter(s => !PAPER.test(s));
+          if (!selectors.length) continue;
           const shorthands = {};
           const buttons = isButtonRule(rule.selectorText);
           const cover = isCoverRule(rule.selectorText);
@@ -550,7 +557,7 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
             const button = custom ? isButtonVariable(prop) : buttons && prop !== "background-image";
             decls.push(name + ":" + darken(value, prop === "background-color" && cover ? "cover" : role, button) + priority);
           }
-          if (decls.length) out.push(splitTop(rule.selectorText).map(boost).join(",") + "{" + decls.join(";") + "}");
+          if (decls.length) out.push(selectors.map(boost).join(",") + "{" + decls.join(";") + "}");
         } else if (rule.cssRules && (rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE)) {
           const inner = [];
           convertRules(rule.cssRules, inner);
@@ -577,6 +584,16 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
         }
         if (entry[1]) chunks.push(entry[1]);
       }
+      for (const link of unknown()) {
+        if (!link.sheet) continue;
+        let entry = converted.get(link);
+        if (!entry || entry[0] !== link.href) {
+          rootVars = null;  // this stylesheet may define new ones
+          entry = [link.href, convert([link.sheet])];
+          converted.set(link, entry);
+        }
+        if (entry[1]) chunks.push(entry[1]);
+      }
       const css = chunks.length ? "@media " + media + "{\n" + chunks.join("\n") + "\n}" : "";
       if (own.textContent !== css) own.textContent = css;
     }
@@ -585,7 +602,22 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
       if (!timer) timer = setTimeout(rebuild, 250);
     }
 
+    // Dark rules for whole stylesheets. Pictures keep their own rule: the
+    // addresses are relative to that stylesheet.
+    function convert(sheets) {
+      const out = [];
+      for (const sheet of sheets) {
+        try { convertRules(sheet.cssRules, out); } catch (e) { /* other origin */ }
+      }
+      return out.join("\n").replace(/(?:background|background-image):[^;{}"']*url\((?:"[^"]*"|'[^']*'|[^"')]*)\)[^;{}"']*;?/gi, "");
+    }
+
     return {
+      // Stylesheets to convert here until the NAS has them in its build.
+      setUnknown(fn) {
+        unknown = fn;
+        if (own) schedule();
+      },
       start() {
         if (own) return;
         own = document.createElement("style");
@@ -602,21 +634,17 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
         }).observe(document.head, { childList: true, subtree: true, characterData: true });
         rebuild();
       },
+      refresh() {
+        if (own) schedule();
+      },
       // Same condition as the dark block of the generated stylesheet.
       setMedia(text) {
         if (text === media) return;
         media = text;
         if (own) rebuild();
       },
-      // Dark rules for the stylesheets of another page of this DSM. Pictures
-      // keep their own rule: the addresses are relative to that stylesheet.
-      convert(sheets) {
-        const out = [];
-        for (const sheet of sheets) {
-          try { convertRules(sheet.cssRules, out); } catch (e) { /* other origin */ }
-        }
-        return out.join("\n").replace(/(?:background|background-image):[^;{}"']*url\((?:"[^"]*"|'[^']*'|[^"')]*)\)[^;{}"']*;?/gi, "");
-      }
+      // Also for the stylesheets of another page of this DSM.
+      convert: convert
     };
   })();
 
@@ -984,6 +1012,7 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
     let current = "";        // signature of the newest build on the NAS
     let checking = false;    // a freshness check is running
     let lastCheck = 0;
+    let lateTimer = null;
     let waiting = false;     // a poll for a new build is running
     // After a package update the next Theme takes over; this one then rests.
     const epoch = DM.themeEpoch = (DM.themeEpoch || 0) + 1;
@@ -1154,6 +1183,9 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
       // does not change when the NAS rebuilds the file: browsers may keep an
       // older build. Swap it for the current one.
       if (build) useBuild(build);
+      if (DM.STANDALONE) DM.RuntimeStyles.setUnknown(() => unknownLinks(manifest));
+      // Such a page still loads some of its stylesheets now: one report for all.
+      if (DM.STANDALONE) await new Promise(done => setTimeout(done, 5000));
       const missing = missingSheets(manifest);
       // The NAS rebuilds when a stylesheet is new (new URL) or changed on disk
       // under the same URL; it answers quickly when everything is current.
@@ -1164,7 +1196,8 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
           credentials: "same-origin",
           headers: { "Content-Type": "application/json", "X-DSM-Dark": "1", "X-SYNO-TOKEN": SYNO.SDS.Session.SynoToken || "" },
           // "all" lets the NAS build even when it cannot fetch DSM's start page.
-          body: JSON.stringify({ sheets: missing, all: loadedSheets() })
+          // Not from the page of a single app, which loads only a part of them.
+          body: JSON.stringify({ sheets: missing, all: DM.STANDALONE ? [] : loadedSheets() })
         });
         answer = await res.json();
       } catch (e) {
@@ -1185,6 +1218,23 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
     function missingSheets(manifest) {
       const known = new Set((manifest.hrefs || []).map(h => h.replace(/^(\.?\/)+/, "")));
       return loadedSheets().filter(h => !known.has(h));
+    }
+
+    // The page of a single app: its stylesheets may be new to the NAS, which
+    // takes them only from administrators. Until then the browser converts them.
+    function unknownLinks(manifest) {
+      const missing = missingSheets(manifest);
+      return Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]')).filter(link =>
+        missing.indexOf(link.getAttribute("href").replace(/^[a-z]+:\/\/[^/]+/i, "").replace(/^(\.?\/)+/, "")) >= 0);
+    }
+
+    // Such apps load some of their stylesheets late.
+    function lateSheet(node) {
+      node.addEventListener("load", () => {
+        DM.RuntimeStyles.refresh();
+        clearTimeout(lateTimer);
+        lateTimer = setTimeout(checkFresh, Math.max(3000, 31000 - (Date.now() - lastCheck)));
+      });
     }
 
     // DSM 6 loads most stylesheets of the desktop only after the sign-in: a
@@ -1248,9 +1298,19 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
       current = build;
       if (loadedSignature() === build) return;
       const links = ownLinks();
-      if (!links.length) return;
-      const last = links[links.length - 1];
       const href = currentHref();
+      if (!links.length) {
+        // DSM links the stylesheets of all packages on the desktop, on the page
+        // of a single app only those of that app.
+        if (!DM.STANDALONE) return;
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        link.onload = apply;
+        document.head.appendChild(link);
+        return;
+      }
+      const last = links[links.length - 1];
       if (last.getAttribute("href") === href) return;
       const link = last.cloneNode();
       link.href = href;
@@ -1281,7 +1341,11 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
           let replaced = false;
           for (const record of records) {
             for (const node of record.addedNodes) {
-              if (node.tagName !== "LINK" || ownLinks().indexOf(node) < 0) continue;
+              if (node.tagName !== "LINK") continue;
+              if (ownLinks().indexOf(node) < 0) {
+                if (DM.STANDALONE && node.rel === "stylesheet") lateSheet(node);
+                continue;
+              }
               node.addEventListener("load", apply);
               if (current && node.getAttribute("href") !== currentHref()) {
                 node.setAttribute("href", currentHref());
@@ -1484,7 +1548,8 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
   SYNO.SDS.DarkMode.start = function (instance, config) {
     // One tray per page, also when DSM starts the app a second time or an older
     // loader from the browser cache let DSM drop the first instance.
-    if (SYNO.SDS.DarkMode.tray || instance.trayItem) return;
+    if (SYNO.SDS.DarkMode.tray || instance.trayItem || SYNO.SDS.DarkMode.started) return;
+    SYNO.SDS.DarkMode.started = SYNO.SDS.DarkMode.STANDALONE;
     // DSM attaches the "config" entry of a class to its prototype when it loads
     // the file that declares the class (DarkMode.js). The tray class is defined
     // here, later, so it gets its entry the same way.
@@ -1496,6 +1561,9 @@ if (!SYNO.SDS.DarkMode.start || (SYNO.SDS.DarkMode.tray && SYNO.SDS.DarkMode.tra
     SYNO.SDS.DarkMode.WindowBorder.init();
     SYNO.SDS.DarkMode.Buttons.init();
     SYNO.SDS.DarkMode.ButtonBorder.init();
+    // The page of a single app has no taskbar. The user's choice comes from the
+    // DSM desktop; DSM may drop the instance, the theme stays.
+    if (SYNO.SDS.DarkMode.STANDALONE) return;
     // A single object: DSM calls instance.trayItem.open() when the app is
     // started again.
     instance.trayItem = new SYNO.SDS.DarkMode.Tray({ appInstance: instance });

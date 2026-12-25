@@ -789,5 +789,57 @@ print(darkgen.transform((255, 255, 255, 0.5), "cover") == darkgen.transform((255
 PY
 t "covers over pictures" "$($PY cover.py "$ROOT/src/lib" | tr '\n' ';')" ".login-wallpaper::after (34, 38, 42, 0.3);.row:hover (255, 255, 255, 0.3);.mask .row (255, 255, 255, 0.3);.a,.upload-mask (255, 255, 255, 0.3);True;"
 
+cat > keep.py <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import darkgen
+def convert(css, path):
+    out = []
+    darkgen.Generator(darkgen.Context({})).convert_sheet(css, path, out)
+    return "".join(out)
+print(convert(".x .ProseMirror p{color:#000}.syno-o-doc-pm-page,.menu{color:#fff}", "webman/3rdparty/Spreadsheet/doc.css"))
+print(convert(".login-btn{background-color:#057feb}", "webman/login/dist/style.css") or "-")
+print(convert(".login-btn{background-color:#057feb}", "webman/other.css") and "converted")
+PY
+t "paper of documents, color of the login button" "$($PY keep.py "$ROOT/src/lib" | sed 's/{.*/{}/' | tr '\n' ';')" ".menu:not(#dsmdark){};-;converted;"
+t "same exceptions in the browser" "$(for n in COVER PAPER; do a="$(sed -n "s/^${n}_RE = re.compile(r\"\\([^\"]*\\)\".*/\\1/p" "$ROOT/src/lib/darkgen.py")"; b="$(sed -n "s|^ *const $n = /\\(.*\\)/i\\{0,1\\};.*|\\1|p" "$ROOT/src/ui/DarkMode.core.js")"; [ -n "$a" ] && [ "$a" = "$b" ] && printf 'same '; done)" "same same "
+
+# --- apps with a page of their own -------------------------------------------
+for kind in dsm www; do sh "$ROOT/webapps/rules.sh" some-package $kind > "$W/$kind.conf"; done
+t "web server rules" "$(grep '^location' "$W/dsm.conf" | tr -d '{' | tr -s ' ' | tr '\n' ';')" "location = /webman/login/dist/dsm.login-standalone.bundle.js ;location = /drive/webman/login/dist/dsm.login-standalone.bundle.js ;location = /calendar/webman/login/dist/dsm.login-standalone.bundle.js ;location = /photo/webman/login/dist/dsm.login-standalone.bundle.js ;location = /.dsm-dark-mode/dsm.login-standalone.bundle.js ;location = /contacts/webman/login/dist/dsm.login.bundle.js ;location = /chat/webman/login/dist/dsm.login.bundle.js ;location = /.dsm-dark-mode/dsm.login.bundle.js ;location = /webman/3rdparty/Contacts/pkg_entry.min.js ;location = /.dsm-dark-mode/pkg_entry.min.js ;location = /oo/r/webman/3rdparty/Spreadsheet/dist/init_preload.js ;location = /drive/oo/r/webman/3rdparty/Spreadsheet/dist/init_preload.js ;location = /.dsm-dark-mode/init_preload.js ;"
+t "no rule twice in one server" "$(cat "$W/dsm.conf" "$W/www.conf" | grep '^location' | sort | uniq -d | wc -l | tr -d ' ')" "0"
+t "the desktop and DSM's login page load the original" "$(grep -c '^location . /webman/login/dist/dsm.login.bundle.js' "$W/dsm.conf")" "0"
+t "ports 80 and 443 have no DSM addresses" "$(grep -c '^location ^~ /webman' "$W/www.conf")" "0"
+t "the original file follows" "$(tail -1 "$ROOT/webapps/web/standalone.js")" '<!--# include virtual="$dsm_dark_original" -->'
+t "web server rules only in the add-on" "$(ls "$ROOT/package/conf") $(ls "$ROOT/webapps/conf" | tr '\n' ' ')" "privilege privilege resource "
+t "sprites of Drive" "$($PY -c 'import sys; sys.path.insert(0, sys.argv[1]); import darkgen; print([bool(darkgen.CONTROL_SPRITE_RE.search(x)) for x in ("a/_Component/1x/_Drive/checkbox.png", "a/_Asset/2x/_Common/icon_starred.png", "a/_Asset/1x/_Common/icon_link.png")])' "$ROOT/src/lib")" "[True, True, False]"
+if command -v node >/dev/null 2>&1; then
+  cat > "$W/standalone-test.js" <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8").replace(/<!--#.*-->/, "");
+function run(name, states) {
+  const started = [], queue = [], window = {};
+  new Function("window", "setTimeout", src)(window, fn => queue.push(fn));
+  for (const s of states) {
+    window.SYNO = s && { SDS: { Session: s.session, AppMgr: {}, AppLaunch: app => started.push(app),
+      Config: s.map === undefined ? undefined : { FnMap: s.map }, StatusNotifier: { isAppEnabled: () => s.enabled } } };
+    const fn = queue.shift();
+    if (fn) fn();
+  }
+  console.log(name + ": " + (started.join() || "-") + ", " + (queue.length ? "waits" : "done"));
+}
+const map = { "SYNO.SDS.DarkMode.Instance": { config: { webApps: true } } };
+const links = [];
+global.document = { querySelector: () => null, head: { appendChild: l => links.push(l.href) }, createElement: () => ({ remove() {} }) };
+const page = (app, more) => Object.assign({ session: { standalone: true, isLogined: true, standaloneAppName: app }, map, enabled: true }, more);
+run("drive", [null, page("SYNO.SDS.Drive.Application", { map: undefined }), page("SYNO.SDS.Drive.Application", { enabled: false }), page("SYNO.SDS.Drive.Application"), page("SYNO.SDS.Drive.Application")]);
+run("own address", [page("SYNO.SDS.SheetStation.Application")]);
+run("photos", [page("SYNO.Foto.AppInstance")]);
+run("older version", [page("SYNO.SDS.Drive.Application", { map: { "SYNO.SDS.DarkMode.Instance": { config: {} } } })]);
+run("signed out", [{ session: { isLogined: false }, map, enabled: true }, { session: { isLogined: false }, map, enabled: true }]);
+console.log(links.join());
+JS
+  t "start on pages of single apps" "$(node "$W/standalone-test.js" "$ROOT/webapps/web/standalone.js" | tr '\n' ';')" "drive: SYNO.SDS.DarkMode.Instance, done;own address: SYNO.SDS.DarkMode.Instance, done;photos: -, done;older version: -, done;signed out: -, waits;webman/3rdparty/DarkMode/style.css;"
+fi
+
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]

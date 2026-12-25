@@ -1,0 +1,1 @@
+Add-on for Dark Mode for DSM: makes apps with a web page of their own dark as well. Needs Dark Mode for DSM, whose settings it follows. It adds a rule to DSM's web server while it runs; nothing of DSM or the apps is changed. Runs without root.

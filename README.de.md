@@ -88,12 +88,40 @@ Desktops dunkel.
 
 Nicht alles kann dunkel werden:
 
-- Apps mit einer eigenen Webseite (Synology Drive, Office, Calendar, Contacts und
-  die Anmeldeseite von Photos) bleiben hell: DSM lädt die Gestaltung anderer Pakete
-  nur auf seinem Desktop und seiner eigenen Anmeldeseite.
+- Apps mit einer eigenen Webseite brauchen den Zusatz weiter unten. Ohne ihn
+  bleiben Synology Drive, Office, Calendar, Contacts und die Anmeldeseite von
+  Photos hell.
 - Hilfeartikel und das Formular des Support-Centers kommen von Synologys Servern.
   Ihre Farben werden nur umgekehrt, Bilder darin sehen daher wie Negative aus.
 - „Dunkel“ bei hellem Betriebssystem kann beim Laden kurz das helle Design zeigen.
+
+## Zusatz für Web-Apps
+
+Synology Drive, Office, Calendar und Contacts öffnen sich auf einer eigenen Seite, auf
+der DSM kein anderes Paket lädt. Das kleine zweite Paket
+`DarkModeWebApps-<Version>-noarch.spk` stellt auch sie dunkel dar, dazu die
+Anmeldeseiten dieser Apps und die von Photos und Chat. Es braucht Dark Mode for DSM ab
+1.0.15 und richtet sich nach dessen Einstellungen.
+
+- **DSM:** geprüft mit 7.4.1. DSM 7.1.1 nimmt es nicht an, 7.2 und 7.3 sind ungetestet.
+- **Office:** Menüs und Symbolleisten werden dunkel, das Papier der Dokumente bleibt
+  weiß.
+- **Synology Chat und Photos** haben ein eigenes dunkles Design; in Chat wählt man es in
+  den Einstellungen der App.
+- Eine App mit eigenem Port, eigener Domain oder eigenem Namen im **Anmeldeportal**
+  bleibt hell; die Standardnamen wie `/drive` funktionieren. Seiten hinter einem
+  Freigabe-Link bleiben ebenfalls hell.
+- Symbole einer App können fehlen, bis ein Administrator diese App einmal geöffnet hat:
+  Dann erzeugt das NAS sie.
+
+**Warum ein zweites Paket?** Diese Seiten lassen sich nur mit einer Regel für DSMs
+Webserver erreichen, die DSM ergänzt, solange der Zusatz läuft.
+
+- DSM 7.1.1 lehnt Pakete mit so einer Regel ab, wenn Synology sie nicht signiert hat. Im
+  Hauptpaket würde sie dort jedes Update verhindern.
+- DSM prüft vor dem Start eines solchen Pakets die ganze Webserver-Konfiguration. Findet
+  es ein Problem, bleibt nur der Zusatz aus, und der Desktop bleibt dunkel.
+- Ohne diese Apps braucht man die Regel gar nicht.
 
 ## Geräte
 

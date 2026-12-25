@@ -9,6 +9,7 @@
       "allowMultiInstance": false,
       "allowStandalone": false,
       "canLaunch": { "standalone": false },
+      "webApps": true,
       "texts": "texts",
       "preloadTexts": ["app:title", "panel:desc", "panel:preparing", "panel:failed", "panel:dark", "mode:auto", "mode:light", "mode:dark", "border:enable", "border:color", "buttons:desc", "buttons:subtle", "buttons:normal", "buttons:strong", "buttons:blue", "buttons:border", "buttons:always", "buttons:sync", "buttons:color", "build:title", "build:running", "build:done", "build:failed", "log:show", "log:title", "log:loading", "log:denied", "log:copy", "log:copied", "log:select", "log:report", "log:close"],
       "depend": ["SYNO.SDS.DarkMode.Tray"]
