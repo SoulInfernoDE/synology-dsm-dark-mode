@@ -129,7 +129,7 @@ Auf diesen Geräten läuft es laut Rückmeldungen von Nutzern:
 
 | DSM | Geräte |
 | --- | --- |
-| 7.4.1 | DS116, DS118, DS218, DS916+, DS920+ |
+| 7.4.1 | DS116, DS118, DS218, DS224+, DS916+, DS920+ |
 | 7.3.2 | DS423+ oder DS220+ (die Rückmeldung nannte nicht, welches) |
 | 7.1.1 | DS215+, DS415+ |
 
